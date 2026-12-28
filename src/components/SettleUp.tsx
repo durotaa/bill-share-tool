@@ -4,6 +4,7 @@ import { nameOf } from '../lib/friends'
 import { formatMoney } from '../lib/money'
 import { summaryText } from '../lib/summary'
 import type { AppState, Debt } from '../lib/types'
+import { Avatar } from './Avatar'
 
 export function SettleUp({ state, onSettle }: { state: AppState; onSettle: (d: Debt) => void }) {
   const [copied, setCopied] = useState<{ text: string; ok: boolean } | null>(null)
@@ -22,6 +23,7 @@ export function SettleUp({ state, onSettle }: { state: AppState; onSettle: (d: D
   const transfers = simplify(balances)
   const direct = directDebts(state)
   const text = summaryText(state)
+  const largest = Math.max(1, ...[...balances.values()].map(Math.abs))
 
   const copy = async () => {
     try {
@@ -49,7 +51,13 @@ export function SettleUp({ state, onSettle }: { state: AppState; onSettle: (d: D
           <ul className="transfers">
             {transfers.map((d) => (
               <li key={d.fromId + d.toId}>
-                <span className="who"><b>{name(d.fromId)}</b> pays <b>{name(d.toId)}</b></span>
+                <span className="who">
+                  <span className="flow" aria-hidden="true">
+                    <Avatar state={state} id={d.fromId} />
+                    <Avatar state={state} id={d.toId} />
+                  </span>
+                  <span><b>{name(d.fromId)}</b> pays <b>{name(d.toId)}</b></span>
+                </span>
                 <span className="money big">{money(d.amount)}</span>
                 <button onClick={() => onSettle(d)}>Mark as paid</button>
               </li>
@@ -106,10 +114,13 @@ export function SettleUp({ state, onSettle }: { state: AppState; onSettle: (d: D
             .map((f) => {
               const b = balances.get(f.id) ?? 0
               return (
-                <li key={f.id}>
-                  <span>{f.name}</span>
+                <li key={f.id} className="balance">
+                  <span className="person"><Avatar state={state} id={f.id} />{f.name}</span>
                   <span className={b > 0 ? 'money credit' : b < 0 ? 'money debit' : 'muted'}>
                     {b > 0 ? `is owed ${money(b)}` : b < 0 ? `owes ${money(-b)}` : 'settled'}
+                  </span>
+                  <span className="bar" aria-hidden="true">
+                    <i className={b < 0 ? 'owes' : 'owed'} style={{ width: `${(Math.abs(b) / largest) * 50}%` }} />
                   </span>
                 </li>
               )

@@ -3,6 +3,7 @@ import type { Commit } from '../App'
 import { hasHistory, nameProblem } from '../lib/friends'
 import type { AppState, Friend } from '../lib/types'
 import { AddFriend } from './AddFriend'
+import { Avatar } from './Avatar'
 
 export function Friends({ state, commit }: { state: AppState; commit: Commit }) {
   const [editing, setEditing] = useState<{ id: string; name: string; error?: string } | null>(null)
@@ -51,8 +52,8 @@ export function Friends({ state, commit }: { state: AppState; commit: Commit }) 
               </li>
             ) : (
               <li key={f.id}>
-                <span>{f.name}</span>
-                <span>
+                <span className="person"><Avatar state={state} id={f.id} />{f.name}</span>
+                <span className="row-actions">
                   <button className="link" aria-label={`Rename ${f.name}`} onClick={() => setEditing({ id: f.id, name: f.name })}>
                     Rename
                   </button>
@@ -70,7 +71,7 @@ export function Friends({ state, commit }: { state: AppState; commit: Commit }) 
           <ul className="rows">
             {archived.map((f) => (
               <li key={f.id}>
-                <span>{f.name}</span>
+                <span className="person"><Avatar state={state} id={f.id} />{f.name}</span>
                 <button className="link" aria-label={`Restore ${f.name}`} onClick={() => update(f.id, { archived: false })}>
                   Restore
                 </button>

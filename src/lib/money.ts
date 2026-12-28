@@ -1,4 +1,4 @@
-import type { Minor } from './types'
+import type { Minor } from './types.js'
 
 /** Every currency listed here has 100 minor units. */
 export const CURRENCIES: Record<string, { symbol: string; label: string }> = {
@@ -32,6 +32,12 @@ function decimals(minor: Minor): string {
 export function formatMoney(minor: Minor, currency: string): string {
   const symbol = CURRENCIES[currency]?.symbol ?? ''
   return `${minor < 0 ? '−' : ''}${symbol}${decimals(minor)}`
+}
+
+/** Keeps only digits and one decimal point with up to two places, as someone types or pastes. */
+export function cleanAmount(text: string): string {
+  const [whole, ...rest] = text.replace(/[^\d.]/g, '').split('.')
+  return rest.length ? `${whole}.${rest.join('').slice(0, 2)}` : whole
 }
 
 /** Text suitable for putting back into an amount field. */

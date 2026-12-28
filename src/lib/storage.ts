@@ -1,5 +1,5 @@
-import { CURRENCIES } from './money'
-import type { AppState } from './types'
+import { CURRENCIES } from './money.js' // The extension is needed because the server also loads this file.
+import type { AppState } from './types.js'
 
 export const STORAGE_KEY = 'bill-share'
 const STARTING_PEOPLE = ['Chinedu', 'Aisha', 'Tunde', 'Ngozi', 'Efe']
@@ -62,32 +62,66 @@ export function parseState(json: string): AppState {
   return s
 }
 
-export function loadState(): { state: AppState; problem?: string } {
-  let saved: string | null = null
+/** The shared online ledger's copy in this browser, kept apart from signed-out use. */
+export type Place = 'browser' | 'online'
+export const storageKey = (place: Place) => (place === 'online' ? `${STORAGE_KEY}:online` : STORAGE_KEY)
+
+export interface Saved {
+  state: AppState
+  /** The online version this copy is based on; 0 if there is none. */
+  revision: number
+  /** What was online at that version, used to combine changes. */
+  base: AppState | null
+}
+
+export function parseSaved(json: string, place: Place): Saved {
+  if (place === 'browser') return { state: parseState(json), revision: 0, base: null }
+  const saved = JSON.parse(json) as Saved
+  if (!Number.isSafeInteger(saved?.revision) || !saved.base) throw new Error('Damaged copy')
+  return {
+    revision: saved.revision,
+    state: parseState(JSON.stringify(saved.state)),
+    base: parseState(JSON.stringify(saved.base)),
+  }
+}
+
+export function loadSaved(place: Place): { saved: Saved | null; problem?: string } {
+  const key = storageKey(place)
+  let text: string | null = null
   try {
-    saved = localStorage.getItem(STORAGE_KEY)
-    return { state: saved ? parseState(saved) : initialState() }
+    text = localStorage.getItem(key)
+    return { saved: text ? parseSaved(text, place) : null }
   } catch {
-    if (saved === null)
-      return { state: initialState(), problem: 'This browser is blocking storage, so nothing will be saved.' }
+    if (text === null) return { saved: null, problem: 'This browser is blocking storage, so nothing will be saved here.' }
     try {
-      localStorage.setItem(`${STORAGE_KEY}-damaged-${today()}`, saved)
+      localStorage.setItem(`${key}-damaged-${today()}`, text)
     } catch {
       /* The original is still in place until the next save. */
     }
     return {
-      state: initialState(),
-      problem: 'Your saved data could not be read, so the app started fresh. Import your latest backup in Settings.',
+      saved: null,
+      problem:
+        place === 'online'
+          ? 'The copy in this browser could not be read, so the online copy was used instead.'
+          : 'Your saved data could not be read, so the app started fresh. Import your latest backup in Settings.',
     }
   }
 }
 
 /** Returns false if the browser refused to save. */
-export function saveState(state: AppState): boolean {
+export function writeSaved(place: Place, saved: Saved): boolean {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+    localStorage.setItem(storageKey(place), JSON.stringify(place === 'online' ? saved : saved.state))
     return true
   } catch {
     return false
+  }
+}
+
+export function removeSaved(place: Place) {
+  try {
+    localStorage.removeItem(storageKey(place))
+  } catch {
+    /* Nothing was stored. */
   }
 }

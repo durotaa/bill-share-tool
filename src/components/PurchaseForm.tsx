@@ -4,6 +4,8 @@ import { CURRENCIES, formatMoney, parseAmount, splitEqually, toInput } from '../
 import { newId, today } from '../lib/storage'
 import type { AppState, Purchase } from '../lib/types'
 import { AddFriend } from './AddFriend'
+import { AmountInput } from './AmountInput'
+import { Avatar } from './Avatar'
 import { Modal } from './Modal'
 
 interface Props {
@@ -87,7 +89,7 @@ export function PurchaseForm({ state, commit, purchase, onSave, onClose }: Props
         <div className="pair">
           <label>
             Total ({CURRENCIES[state.currency].symbol.trim()})
-            <input inputMode="decimal" value={amountText} onChange={(e) => setAmountText(e.target.value)} />
+            <AmountInput value={amountText} onChange={setAmountText} />
           </label>
           <label>
             Date
@@ -116,16 +118,16 @@ export function PurchaseForm({ state, commit, purchase, onSave, onClose }: Props
               <li key={f.id}>
                 <label className="check">
                   <input type="checkbox" checked={selected.has(f.id)} onChange={() => toggle(f.id)} />
+                  <Avatar state={state} id={f.id} />
                   <span>{f.name}</span>
                 </label>
                 {selected.has(f.id) &&
                   (split === 'custom' ? (
-                    <input
+                    <AmountInput
                       className="share"
-                      inputMode="decimal"
                       aria-label={`${f.name}'s share`}
                       value={custom[f.id] ?? ''}
-                      onChange={(e) => setCustom({ ...custom, [f.id]: e.target.value })}
+                      onChange={(text) => setCustom({ ...custom, [f.id]: text })}
                     />
                   ) : (
                     amount && <span className="money">{money(equal[f.id])}</span>

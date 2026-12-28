@@ -1,16 +1,34 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Friends } from './components/Friends'
 import { History } from './components/History'
 import { PaymentForm } from './components/PaymentForm'
 import { PurchaseForm } from './components/PurchaseForm'
 import { Settings } from './components/Settings'
 import { SettleUp } from './components/SettleUp'
-import { loadState, newId, parseState, saveState, STORAGE_KEY, today } from './lib/storage'
+import { getSession, remote, signOut } from './lib/cloud'
+import { netBalances, simplify } from './lib/debts'
+import { formatMoney } from './lib/money'
+import { loadSaved, newId, today } from './lib/storage'
+import { LedgerStore, type Status } from './lib/store'
 import type { AppState, Debt, Payment, Purchase } from './lib/types'
 
 const TABS = ['Settle up', 'History', 'Friends', 'Settings'] as const
 type Tab = (typeof TABS)[number]
 type Open = { kind: 'purchase'; purchase?: Purchase } | { kind: 'payment'; payment: Payment; isNew: boolean } | null
+
+const ICONS: Record<Tab, ReactNode> = {
+  'Settle up': <path d="M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4" />,
+  History: <path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9.5 8h5M9.5 12h5" />,
+  Friends: <path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7m-6 9c0-3.5 2.5-5.5 6-5.5s6 2 6 5.5M16 4.3a3.5 3.5 0 0 1 0 6.4M18 15c2 .8 3 2.5 3 5" />,
+  Settings: <path d="M4 7h9m5 0h2M4 17h2m5 0h9M15.5 9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5M8.5 19.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5" />,
+}
+
+const SYNC_LABEL: Record<Status, string> = {
+  local: 'Saved in this browser',
+  syncing: 'Saving',
+  saved: 'Saved online',
+  offline: 'Not saved online yet',
+}
 
 /** Saves a change. The optional notice is shown with an Undo button. */
 export type Commit = (next: AppState, notice?: string) => void
@@ -18,34 +36,45 @@ export type Commit = (next: AppState, notice?: string) => void
 const upsert = <T extends { id: string }>(rows: T[], row: T) =>
   rows.some((r) => r.id === row.id) ? rows.map((r) => (r.id === row.id ? row : r)) : [...rows, row]
 
-const loaded = loadState()
+const store = new LedgerStore(remote)
+// Show the last online copy straight away, so the app also opens without a connection.
+if (loadSaved('online').saved) store.open('online')
 
 export default function App() {
-  const [state, setState] = useState(loaded.state)
-  const [problem, setProblem] = useState(loaded.problem)
+  const { state, status, problem, ready, place } = useSyncExternalStore(store.subscribe, store.getSnapshot)
+  const [canSignIn, setCanSignIn] = useState(false)
   const [tab, setTab] = useState<Tab>('Settle up')
   const [open, setOpen] = useState<Open>(null)
-  const [undo, setUndo] = useState<{ notice: string; previous: AppState } | null>(null)
+  const [undo, setUndo] = useState<{ notice: string; previous: AppState; after: AppState } | null>(null)
+  const signedIn = place === 'online'
 
   const commit: Commit = (next, notice) => {
-    setState(next)
-    setUndo(notice ? { notice, previous: state } : null)
-    if (!saveState(next)) setProblem('Your browser could not save that change. Export a backup in Settings now.')
+    store.commit(next)
+    setUndo(notice ? { notice, previous: state, after: next } : null)
   }
 
-  // Keep a second open tab from overwriting this one with old data.
   useEffect(() => {
-    const onStorage = (e: StorageEvent) => {
-      if (e.key !== STORAGE_KEY || !e.newValue) return
-      try {
-        setState(parseState(e.newValue))
-        setUndo(null)
-      } catch {
-        /* Keep what is on screen. */
-      }
+    const refresh = () => document.visibilityState === 'visible' && void store.sync()
+    // Picks up what others have logged, only while the app is on screen.
+    const timer = setInterval(refresh, 30_000)
+    window.addEventListener('storage', store.onStorage)
+    window.addEventListener('online', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    getSession()
+      .then((session) => {
+        setCanSignIn(session.configured)
+        if (session.signedIn) store.open('online')
+        else if (session.configured) store.sessionEnded()
+      })
+      .catch(() => {
+        /* No connection, or running without the server: carry on with this browser's copy. */
+      })
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('storage', store.onStorage)
+      window.removeEventListener('online', refresh)
+      document.removeEventListener('visibilitychange', refresh)
     }
-    window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
   }, [])
 
   useEffect(() => {
@@ -57,30 +86,72 @@ export default function App() {
   const settle = (debt: Debt) =>
     setOpen({ kind: 'payment', isNew: true, payment: { id: newId(), date: today(), ...debt } })
 
+  if (!ready)
+    return (
+      <div className="app">
+        <main className="opening">
+          <section>
+            <h1>Bill Share</h1>
+            {status === 'offline' ? (
+              <>
+                <p role="alert">The online copy could not be loaded. Check your connection and try again.</p>
+                <div className="buttons">
+                  <button className="primary" onClick={() => void store.sync()}>Try again</button>
+                  <button onClick={() => void signOut().then(store.close, () => {})}>Sign out</button>
+                </div>
+              </>
+            ) : (
+              <p role="status">Loading your purchases</p>
+            )}
+          </section>
+        </main>
+      </div>
+    )
+
+  const transfers = simplify(netBalances(state))
+  const outstanding = transfers.reduce((sum, d) => sum + d.amount, 0)
+  const logged = state.purchases.length > 0 || state.payments.length > 0
+
   return (
     <div className="app">
       <header>
-        <h1>Bill Share</h1>
-        <button className="primary" onClick={() => setOpen({ kind: 'purchase' })}>
-          Add purchase
-        </button>
+        <div className="brand">
+          <h1>Bill Share</h1>
+          {(canSignIn || signedIn) && (
+            <button className="sync" onClick={() => setTab('Settings')}>
+              {signedIn ? SYNC_LABEL[status] : 'Sign in'}
+            </button>
+          )}
+        </div>
+        <div className="total">
+          <div>
+            <p>{!logged ? 'Ready when you are' : outstanding ? 'Left to settle' : 'All settled'}</p>
+            <strong>{formatMoney(outstanding, state.currency)}</strong>
+            {outstanding > 0 && (
+              <p>{transfers.length === 1 ? 'One payment clears everything' : `${transfers.length} payments clear everything`}</p>
+            )}
+          </div>
+          <button className="add" onClick={() => setOpen({ kind: 'purchase' })}>Add purchase</button>
+        </div>
       </header>
 
       <nav aria-label="Sections">
         {TABS.map((t) => (
           <button key={t} aria-current={t === tab ? 'page' : undefined} onClick={() => setTab(t)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">{ICONS[t]}</svg>
             {t}
           </button>
         ))}
       </nav>
 
       {problem && (
-        <p className="problem" role="alert">
-          {problem} <button className="link" onClick={() => setProblem(undefined)}>Dismiss</button>
-        </p>
+        <div className="problem" role="alert">
+          <p>{problem}</p>
+          <button className="link" onClick={store.dismissProblem}>Dismiss</button>
+        </div>
       )}
 
-      <main>
+      <main className={tab === 'Settle up' ? 'wide' : undefined}>
         {tab === 'Settle up' && <SettleUp state={state} onSettle={settle} />}
         {tab === 'History' && (
           <History
@@ -91,7 +162,7 @@ export default function App() {
           />
         )}
         {tab === 'Friends' && <Friends state={state} commit={commit} />}
-        {tab === 'Settings' && <Settings state={state} commit={commit} />}
+        {tab === 'Settings' && <Settings state={state} commit={commit} signedIn={signedIn} canSignIn={canSignIn} store={store} />}
       </main>
 
       {open?.kind === 'purchase' && (
@@ -120,7 +191,8 @@ export default function App() {
       )}
 
       <div className="toast-area" role="status">
-        {undo && (
+        {/* Hidden if the data has changed since, so Undo can't wipe newer changes. */}
+        {undo && undo.after === state && (
           <div className="toast">
             {undo.notice}
             <button onClick={() => commit(undo.previous)}>Undo</button>

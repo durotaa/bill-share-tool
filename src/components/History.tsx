@@ -2,6 +2,7 @@ import type { Commit } from '../App'
 import { nameOf } from '../lib/friends'
 import { formatMoney } from '../lib/money'
 import type { AppState, Payment, Purchase } from '../lib/types'
+import { Avatar } from './Avatar'
 
 interface Props {
   state: AppState
@@ -23,6 +24,7 @@ export function History({ state, commit, onEditPurchase, onEditPayment }: Props)
       id: p.id,
       date: p.date,
       amount: p.amount,
+      by: p.payerId,
       title: p.description,
       detail:
         p.split === 'equal'
@@ -36,6 +38,7 @@ export function History({ state, commit, onEditPurchase, onEditPayment }: Props)
       id: p.id,
       date: p.date,
       amount: p.amount,
+      by: p.fromId,
       title: `${name(p.fromId)} paid ${name(p.toId)}`,
       detail: 'Payment',
       edit: () => onEditPayment(p),
@@ -47,24 +50,29 @@ export function History({ state, commit, onEditPurchase, onEditPayment }: Props)
     <section>
       <h2>History</h2>
       {!entries.length && <p className="muted">Purchases and payments will appear here.</p>}
-      <ul className="history">
-        {entries.map((e) => (
-          <li key={e.id}>
-            <div className="heading">
-              <b>{e.title}</b>
-              <span className="money">{money(e.amount)}</span>
-            </div>
-            <p className="muted">{e.detail}</p>
-            <div className="heading">
-              <span className="muted">{showDate(e.date)}</span>
-              <span>
-                <button className="link" aria-label={`Edit ${e.title}`} onClick={e.edit}>Edit</button>
-                <button className="link danger" aria-label={`Delete ${e.title}`} onClick={e.remove}>Delete</button>
-              </span>
-            </div>
-          </li>
-        ))}
-      </ul>
+      {[...new Set(entries.map((e) => e.date))].map((date) => (
+        <div key={date}>
+          <h3>{showDate(date)}</h3>
+          <ul className="history">
+            {entries.filter((e) => e.date === date).map((e) => (
+              <li key={e.id}>
+                <Avatar state={state} id={e.by} />
+                <div>
+                  <div className="heading">
+                    <b>{e.title}</b>
+                    <span className="money">{money(e.amount)}</span>
+                  </div>
+                  <p className="muted">{e.detail}</p>
+                  <div className="row-actions">
+                    <button className="link" aria-label={`Edit ${e.title}`} onClick={e.edit}>Edit</button>
+                    <button className="link danger" aria-label={`Delete ${e.title}`} onClick={e.remove}>Delete</button>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
     </section>
   )
 }

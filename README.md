@@ -1,6 +1,7 @@
 # Bill Share
 
-Log shared purchases and see who should pay whom.
+Log shared purchases and see who should pay whom. Works in one browser on its own, or on everyone's devices with a
+shared password.
 
 ## Run it
 
@@ -9,20 +10,25 @@ npm install
 npm run dev
 ```
 
-`npm test` checks the calculations. `npm run build` makes the production version in `dist`.
+`npm test` runs the tests. `npm run build` makes the production version in `dist`. Signing in needs the server code
+in `api`, which `npm run dev` does not run; use `npx vercel dev` for that.
 
 ## Put it on Vercel
 
-1. Push this folder to a GitHub repository.
-2. In Vercel, choose **Add New > Project** and import the repository.
-3. Keep the detected Vite settings and select **Deploy**.
+1. Import this repository in Vercel and keep the detected Vite settings.
+2. In the project, open **Storage**, create a **Neon** database and connect it. This adds `DATABASE_URL`.
+3. In **Settings > Environment Variables**, add `APP_PASSWORD` with a password of at least 10 characters.
+4. Redeploy. Vercel applies new settings only to new deployments.
 
-Or run `npx vercel` in this folder and follow the prompts.
+The app creates its own database tables. Changing `APP_PASSWORD` and redeploying signs everyone out.
 
 ## Where the data lives
 
-Purchases, payments and added friends are saved only in the browser you use. Other people who open the site get their
-own empty copy. The five starting names are part of the public app code (`src/lib/storage.ts`).
+- **Signed out:** only in the browser being used.
+- **Signed in:** in the Neon database, with a copy in the browser so the app works offline. Everyone with the password
+  can see and change everything.
 
-Data does not follow you between devices or web addresses, including from `localhost` to Vercel. Use
-**Settings > Export backup** and **Import backup** to move it, and export regularly in case browser data is cleared.
+The first person to sign in moves the purchases logged in their browser online. When people make changes at the same
+time, the changes are combined. If two people edit the same purchase, the version saved last is kept.
+
+The five starting names are part of the public code (`src/lib/storage.ts`).

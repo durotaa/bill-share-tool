@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { formatMoney, parseAmount, splitEqually, toInput } from './money'
+import { cleanAmount, formatMoney, parseAmount, splitEqually, toInput } from './money'
 
 test('parses clear amounts and rejects ambiguous ones', () => {
   expect(parseAmount('9000')).toBe(900000)
@@ -7,6 +7,13 @@ test('parses clear amounts and rejects ambiguous ones', () => {
   expect(parseAmount('0.29')).toBe(29)
   for (const bad of ['', '0', '-5', '1,5', '1.234', 'abc', '9 000', '99999999999999999'])
     expect(parseAmount(bad)).toBeNull()
+})
+
+test('amount fields keep only numbers', () => {
+  expect(cleanAmount('abc')).toBe('')
+  expect(cleanAmount('₦9,000.50')).toBe('9000.50')
+  expect(cleanAmount('12.3.45')).toBe('12.34')
+  expect(cleanAmount('-5e3')).toBe('53')
 })
 
 test('formats and round-trips', () => {

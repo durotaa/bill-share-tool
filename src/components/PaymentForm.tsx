@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { nameOf } from '../lib/friends'
 import { CURRENCIES, parseAmount, toInput } from '../lib/money'
 import type { AppState, Payment } from '../lib/types'
+import { AmountInput } from './AmountInput'
 import { Modal } from './Modal'
 
 interface Props {
@@ -35,7 +36,7 @@ export function PaymentForm({ state, payment, isNew, onSave, onClose }: Props) {
         <div className="pair">
           <label>
             Amount ({CURRENCIES[state.currency].symbol.trim()})
-            <input inputMode="decimal" value={amountText} onChange={(e) => setAmountText(e.target.value)} />
+            <AmountInput value={amountText} onChange={setAmountText} />
           </label>
           <label>
             Date
