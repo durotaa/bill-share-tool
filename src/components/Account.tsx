@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { signIn, signOut } from '../lib/cloud'
 import type { LedgerStore } from '../lib/store'
 import { useConfirm } from './Confirm'
+import { PasswordInput } from './PasswordInput'
 
 export function Account({ signedIn, store }: { signedIn: boolean; store: LedgerStore }) {
   const confirm = useConfirm()
@@ -67,10 +68,7 @@ export function Account({ signedIn, store }: { signedIn: boolean; store: LedgerS
       <h2>Sign in</h2>
       <p className="muted">Enter your group's password to see the shared purchases on this device.</p>
       <form className="stack" onSubmit={enter} noValidate>
-        <label>
-          Password
-          <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-        </label>
+        <PasswordInput value={password} onChange={setPassword} />
         {notice}
         <div className="buttons">
           <button className="primary" disabled={busy}>{busy ? 'Please wait' : 'Sign in'}</button>
