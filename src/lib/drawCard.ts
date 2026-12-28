@@ -1,5 +1,5 @@
+import { animalsFor } from './animals'
 import type { Card, CardRow } from './card'
-import { avatarOf } from './friends'
 import type { AppState } from './types'
 
 const WIDTH = 1080
@@ -34,7 +34,7 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, width: number, most =
 }
 
 /** Draws the card and returns its height. Drawn once to measure, then again for real. */
-function paint(ctx: CanvasRenderingContext2D, card: Card, state: AppState, date: string, height: number): number {
+function paint(ctx: CanvasRenderingContext2D, card: Card, faces: Map<string, HTMLImageElement>, date: string, height: number): number {
   const right = WIDTH - EDGE
   const write = (text: string, x: number, y: number, font: string, colour: string, align: CanvasTextAlign = 'left') => {
     ctx.font = font
@@ -92,7 +92,6 @@ function paint(ctx: CanvasRenderingContext2D, card: Card, state: AppState, date:
     const people = row.people ?? []
     const middle = y + 46
     people.forEach((id, i) => {
-      const { initials, colour: fill } = avatarOf(state, id)
       if (i) {
         ctx.strokeStyle = '#7c85ab'
         ctx.lineWidth = 4
@@ -105,10 +104,8 @@ function paint(ctx: CanvasRenderingContext2D, card: Card, state: AppState, date:
         ctx.stroke()
         x += 42
       }
-      ctx.fillStyle = fill
-      circle(x + 34, middle, 34)
-      ctx.fill()
-      write(initials, x + 34, middle + 10, `700 27px ${DISPLAY}`, INK, 'center')
+      const face = faces.get(id)
+      if (face) ctx.drawImage(face, x, middle - 34, 68, 68)
       x += 84
     })
 
@@ -153,9 +150,20 @@ export async function drawCard(card: Card, state: AppState): Promise<Blob> {
   canvas.height = 1
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('This browser cannot draw images.')
-  const height = paint(ctx, card, state, date, 1)
+  const animals = animalsFor(state.friends)
+  const ids = new Set(card.sections.flatMap((s) => s.rows.flatMap((r) => r.people ?? [])))
+  const faces = new Map<string, HTMLImageElement>()
+  await Promise.all(
+    [...ids].map(async (id) => {
+      const image = new Image()
+      image.src = animals.get(id)?.src ?? ''
+      // A card without a face is still useful, so a failure here is not fatal.
+      await image.decode().then(() => faces.set(id, image), () => {})
+    }),
+  )
+  const height = paint(ctx, card, faces, date, 1)
   canvas.height = height
-  paint(ctx, card, state, date, height)
+  paint(ctx, card, faces, date, height)
   // Not toBlob: Chrome waits for idle time before running it, which can take several seconds.
   const [, data] = canvas.toDataURL('image/png').split(',')
   if (!data) throw new Error('Could not make the image.')

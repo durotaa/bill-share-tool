@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useConfirm } from './components/Confirm'
 import { Friends } from './components/Friends'
 import { History } from './components/History'
 import { PaymentForm } from './components/PaymentForm'
@@ -9,6 +10,7 @@ import { ShareCard } from './components/ShareCard'
 import { ThemeToggle } from './components/ThemeToggle'
 import { getSession, remote, signOut } from './lib/cloud'
 import { netBalances, simplify } from './lib/debts'
+import { nameOf } from './lib/friends'
 import { formatMoney } from './lib/money'
 import { loadSaved, newId, today } from './lib/storage'
 import { LedgerStore, type Status } from './lib/store'
@@ -16,7 +18,7 @@ import type { AppState, Debt, Payment, Purchase } from './lib/types'
 
 const TABS = ['Settle up', 'History', 'Friends', 'Settings'] as const
 type Tab = (typeof TABS)[number]
-type Open = { kind: 'purchase'; purchase?: Purchase } | { kind: 'payment'; payment: Payment; isNew: boolean } | { kind: 'share' } | null
+type Open = { kind: 'purchase' } | { kind: 'payment'; payment: Payment } | { kind: 'share' } | null
 
 const ICONS: Record<Tab, ReactNode> = {
   'Settle up': <path d="M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4" />,
@@ -35,9 +37,6 @@ const SYNC_LABEL: Record<Status, string> = {
 /** Saves a change. The optional notice is shown with an Undo button. */
 export type Commit = (next: AppState | ((latest: AppState) => AppState), notice?: string) => void
 
-const upsert = <T extends { id: string }>(rows: T[], row: T) =>
-  rows.some((r) => r.id === row.id) ? rows.map((r) => (r.id === row.id ? row : r)) : [...rows, row]
-
 const store = new LedgerStore(remote)
 // Show the last online copy straight away, so the app also opens without a connection.
 if (loadSaved('online').saved) store.open('online')
@@ -50,6 +49,7 @@ export default function App() {
   /** With `previous` the message offers Undo; without it, a card to share. */
   const [toast, setToast] = useState<{ notice: string; previous?: AppState; after: AppState } | null>(null)
   const signedIn = place === 'online'
+  const confirm = useConfirm()
 
   const commit: Commit = (next, notice) => {
     // Others may have saved while a confirmation was open, so work from the newest data.
@@ -89,14 +89,42 @@ export default function App() {
     return () => clearTimeout(timer)
   }, [toast])
 
-  const saveEntry = (next: AppState, notice: string) => {
-    commit(next)
-    setToast({ notice, after: next })
+  const saveEntry = (add: (latest: AppState) => AppState, notice: string) => {
+    commit(add)
+    setToast({ notice, after: store.getSnapshot().state })
     setOpen(null)
   }
 
-  const settle = (debt: Debt) =>
-    setOpen({ kind: 'payment', isNew: true, payment: { id: newId(), date: today(), ...debt } })
+  const money = (n: number) => formatMoney(n, state.currency)
+  const locked = {
+    title: 'Check before you save',
+    warning: 'Once saved, you cannot edit or delete it.',
+    cancel: 'Go back',
+  }
+
+  // Going back returns to the form with everything still filled in.
+  const savePurchase = async (p: Purchase) => {
+    const yes = await confirm({
+      ...locked,
+      figure: money(p.amount),
+      detail: `${p.description}, paid by ${nameOf(state, p.payerId)}. Everyone's share:`,
+      rows: Object.entries(p.shares).map(([id, share]) => [nameOf(state, id), money(share)]),
+      action: `Yes, save ${money(p.amount)}`,
+    })
+    if (yes) saveEntry((s) => ({ ...s, purchases: [...s.purchases, p] }), 'Purchase saved')
+  }
+
+  const savePayment = async (p: Payment) => {
+    const yes = await confirm({
+      ...locked,
+      figure: money(p.amount),
+      detail: `${nameOf(state, p.fromId)} paid ${nameOf(state, p.toId)}. Only save this if the money has been sent.`,
+      action: `Yes, save ${money(p.amount)}`,
+    })
+    if (yes) saveEntry((s) => ({ ...s, payments: [...s.payments, p] }), 'Payment saved')
+  }
+
+  const settle = (debt: Debt) => setOpen({ kind: 'payment', payment: { id: newId(), date: today(), ...debt } })
 
   if (!ready)
     return (
@@ -168,41 +196,17 @@ export default function App() {
 
       <main className={tab === 'Settle up' ? 'wide' : undefined}>
         {tab === 'Settle up' && <SettleUp state={state} onSettle={settle} onShare={() => setOpen({ kind: 'share' })} />}
-        {tab === 'History' && (
-          <History
-            state={state}
-            commit={commit}
-            onEditPurchase={(purchase) => setOpen({ kind: 'purchase', purchase })}
-            onEditPayment={(payment) => setOpen({ kind: 'payment', payment, isNew: false })}
-          />
-        )}
+        {tab === 'History' && <History state={state} />}
         {tab === 'Friends' && <Friends state={state} commit={commit} />}
         {tab === 'Settings' && <Settings state={state} commit={commit} signedIn={signedIn} canSignIn={canSignIn} store={store} />}
       </main>
 
       {open?.kind === 'purchase' && (
-        <PurchaseForm
-          state={state}
-          commit={commit}
-          purchase={open.purchase}
-          onClose={() => setOpen(null)}
-          onSave={(p) => {
-            saveEntry({ ...state, purchases: upsert(state.purchases, p) }, 'Purchase saved')
-          }}
-        />
+        <PurchaseForm state={state} commit={commit} onClose={() => setOpen(null)} onSave={savePurchase} />
       )}
       {open?.kind === 'payment' && (
-        <PaymentForm
-          state={state}
-          payment={open.payment}
-          isNew={open.isNew}
-          onClose={() => setOpen(null)}
-          onSave={(p) => {
-            saveEntry({ ...state, payments: upsert(state.payments, p) }, 'Payment saved')
-          }}
-        />
+        <PaymentForm state={state} payment={open.payment} onClose={() => setOpen(null)} onSave={savePayment} />
       )}
-
       {open?.kind === 'share' && <ShareCard state={state} onClose={() => setOpen(null)} />}
 
       <div className="toast-area" role="status">

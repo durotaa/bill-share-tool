@@ -28,13 +28,3 @@ export function addFriend(state: AppState, name: string): { next: AppState; id: 
 export const hasHistory = (state: AppState, id: string) =>
   state.purchases.some((p) => p.payerId === id || Object.hasOwn(p.shares, id)) ||
   state.payments.some((p) => p.fromId === id || p.toId === id)
-
-const AVATAR_COLOURS = ['#f9c55f', '#9fb4ff', '#8bd9bb', '#ffad94', '#d9b3f5', '#8fd3ec', '#f6a9c4', '#c9d86f']
-
-/** Initials on a colour set by the person's place in the list, so it is the same everywhere. */
-export function avatarOf(state: AppState, id: string): { initials: string; colour: string } {
-  const words = nameOf(state, id).trim().split(/\s+/)
-  const initials = [...words[0]][0] + (words.length > 1 ? [...words.at(-1)!][0] : '')
-  const index = Math.max(0, state.friends.findIndex((f) => f.id === id))
-  return { initials: initials.toUpperCase(), colour: AVATAR_COLOURS[index % AVATAR_COLOURS.length] }
-}

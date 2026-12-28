@@ -61,6 +61,7 @@ export function SettleUp({ state, onSettle, onShare }: Props) {
                 <span className="who">
                   <span className="flow" aria-hidden="true">
                     <Avatar state={state} id={d.fromId} />
+                    <svg viewBox="0 0 24 24"><path d="M3 12h17m-6-6 6 6-6 6" /></svg>
                     <Avatar state={state} id={d.toId} />
                   </span>
                   <span><b>{name(d.fromId)}</b> pays <b>{name(d.toId)}</b></span>

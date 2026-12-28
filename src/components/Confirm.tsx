@@ -4,9 +4,17 @@ import { Modal } from './Modal'
 interface Question {
   title: string
   detail: string
+  /** An amount to show large, so a wrong figure stands out. */
+  figure?: string
+  /** Pairs to list, such as each person and their share. */
+  rows?: [string, string][]
+  /** What can't be undone, shown in a red box. */
+  warning?: string
   /** The button that goes ahead, named after what it does. */
   action: string
   danger?: boolean
+  /** The button that backs out. */
+  cancel?: string
 }
 type Ask = (question: Question) => Promise<boolean>
 
@@ -29,9 +37,23 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
       {children}
       {open && (
         <Modal title={open.title} onClose={() => finish(false)}>
-          <p className="confirm-detail">{open.detail}</p>
+          <div className="confirm">
+            {open.figure && <p className="figure">{open.figure}</p>}
+            <p>{open.detail}</p>
+            {open.rows && (
+              <ul className="rows">
+                {open.rows.map(([label, value], i) => (
+                  <li key={i}>
+                    <span>{label}</span>
+                    <span className="money">{value}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {open.warning && <p className="warning-note">{open.warning}</p>}
+          </div>
           <div className="actions">
-            <button autoFocus onClick={() => finish(false)}>Cancel</button>
+            <button autoFocus onClick={() => finish(false)}>{open.cancel ?? 'Cancel'}</button>
             <button className={open.danger ? 'primary destructive' : 'primary'} onClick={() => finish(true)}>
               {open.action}
             </button>

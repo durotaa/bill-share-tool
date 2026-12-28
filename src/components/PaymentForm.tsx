@@ -8,12 +8,11 @@ import { Modal } from './Modal'
 interface Props {
   state: AppState
   payment: Payment
-  isNew: boolean
   onSave: (p: Payment) => void
   onClose: () => void
 }
 
-export function PaymentForm({ state, payment, isNew, onSave, onClose }: Props) {
+export function PaymentForm({ state, payment, onSave, onClose }: Props) {
   const [amountText, setAmountText] = useState(toInput(payment.amount))
   const [date, setDate] = useState(payment.date)
   const [error, setError] = useState('')
@@ -27,11 +26,10 @@ export function PaymentForm({ state, payment, isNew, onSave, onClose }: Props) {
   }
 
   return (
-    <Modal title={isNew ? 'Mark as paid' : 'Edit payment'} onClose={onClose}>
+    <Modal title="Mark as paid" onClose={onClose}>
       <form onSubmit={submit} noValidate>
         <p>
-          {nameOf(state, payment.fromId)} paid {nameOf(state, payment.toId)}
-          {isNew && '. Change the amount if only part was paid.'}
+          {nameOf(state, payment.fromId)} paid {nameOf(state, payment.toId)}. Change the amount if only part was paid.
         </p>
         <div className="pair">
           <label>
@@ -46,7 +44,7 @@ export function PaymentForm({ state, payment, isNew, onSave, onClose }: Props) {
         {error && <p className="error" role="alert">{error}</p>}
         <div className="actions">
           <button type="button" onClick={onClose}>Cancel</button>
-          <button className="primary">{isNew ? 'Record payment' : 'Save changes'}</button>
+          <button className="primary">Record payment</button>
         </div>
       </form>
     </Modal>

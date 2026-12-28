@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import type { Commit } from '../App'
-import { CURRENCIES, formatMoney, parseAmount, splitEqually, toInput } from '../lib/money'
+import { CURRENCIES, formatMoney, parseAmount, splitEqually } from '../lib/money'
 import { newId, today } from '../lib/storage'
 import type { AppState, Purchase } from '../lib/types'
 import { AddFriend } from './AddFriend'
@@ -11,27 +11,19 @@ import { Modal } from './Modal'
 interface Props {
   state: AppState
   commit: Commit
-  purchase?: Purchase
   onSave: (p: Purchase) => void
   onClose: () => void
 }
 
-export function PurchaseForm({ state, commit, purchase, onSave, onClose }: Props) {
-  // Archived people appear only when they are already part of this purchase.
-  const people = state.friends.filter(
-    (f) => !f.archived || f.id === purchase?.payerId || (purchase && Object.hasOwn(purchase.shares, f.id)),
-  )
-  const [description, setDescription] = useState(purchase?.description ?? '')
-  const [amountText, setAmountText] = useState(purchase ? toInput(purchase.amount) : '')
-  const [date, setDate] = useState(purchase?.date ?? today())
-  const [payerId, setPayerId] = useState(purchase?.payerId ?? people[0]?.id ?? '')
-  const [selected, setSelected] = useState(() => new Set(Object.keys(purchase?.shares ?? {})))
-  const [split, setSplit] = useState<Purchase['split']>(purchase?.split ?? 'custom')
-  const [custom, setCustom] = useState<Record<string, string>>(() =>
-    purchase?.split === 'custom'
-      ? Object.fromEntries(Object.entries(purchase.shares).map(([id, share]) => [id, toInput(share)]))
-      : {},
-  )
+export function PurchaseForm({ state, commit, onSave, onClose }: Props) {
+  const people = state.friends.filter((f) => !f.archived)
+  const [description, setDescription] = useState('')
+  const [amountText, setAmountText] = useState('')
+  const [date, setDate] = useState(today())
+  const [payerId, setPayerId] = useState(people[0]?.id ?? '')
+  const [selected, setSelected] = useState(new Set<string>())
+  const [split, setSplit] = useState<Purchase['split']>('custom')
+  const [custom, setCustom] = useState<Record<string, string>>({})
   const [error, setError] = useState('')
 
   const money = (n: number) => formatMoney(n, state.currency)
@@ -78,11 +70,11 @@ export function PurchaseForm({ state, commit, purchase, onSave, onClose }: Props
     } else if (Object.values(shares).some((share) => !share)) {
       return setError('That amount is too small to split between this many people.')
     }
-    onSave({ id: purchase?.id ?? newId(), description: description.trim(), date, amount, payerId, split, shares })
+    onSave({ id: newId(), description: description.trim(), date, amount, payerId, split, shares })
   }
 
   return (
-    <Modal title={purchase ? 'Edit purchase' : 'Add purchase'} onClose={onClose}>
+    <Modal title="Add purchase" onClose={onClose}>
       <form onSubmit={submit} noValidate>
         <label>
           What was bought?
@@ -160,7 +152,7 @@ export function PurchaseForm({ state, commit, purchase, onSave, onClose }: Props
         {error && <p className="error" role="alert">{error}</p>}
         <div className="actions">
           <button type="button" onClick={onClose}>Cancel</button>
-          <button className="primary">{purchase ? 'Save changes' : 'Add purchase'}</button>
+          <button className="primary">Add purchase</button>
         </div>
       </form>
     </Modal>
