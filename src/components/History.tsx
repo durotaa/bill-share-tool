@@ -1,0 +1,70 @@
+import type { Commit } from '../App'
+import { nameOf } from '../lib/friends'
+import { formatMoney } from '../lib/money'
+import type { AppState, Payment, Purchase } from '../lib/types'
+
+interface Props {
+  state: AppState
+  commit: Commit
+  onEditPurchase: (p: Purchase) => void
+  onEditPayment: (p: Payment) => void
+}
+
+const showDate = (date: string) =>
+  new Date(`${date}T00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+
+export function History({ state, commit, onEditPurchase, onEditPayment }: Props) {
+  const name = (id: string) => nameOf(state, id)
+  const money = (n: number) => formatMoney(n, state.currency)
+
+  // Newest first; entries on the same date show the latest added first.
+  const entries = [
+    ...state.purchases.map((p) => ({
+      id: p.id,
+      date: p.date,
+      amount: p.amount,
+      title: p.description,
+      detail:
+        p.split === 'equal'
+          ? `${name(p.payerId)} paid, split equally between ${Object.keys(p.shares).map(name).join(', ')}`
+          : `${name(p.payerId)} paid for ${Object.entries(p.shares).map(([id, s]) => `${name(id)} (${money(s)})`).join(', ')}`,
+      edit: () => onEditPurchase(p),
+      remove: () =>
+        commit({ ...state, purchases: state.purchases.filter((x) => x.id !== p.id) }, `Deleted ${p.description}`),
+    })),
+    ...state.payments.map((p) => ({
+      id: p.id,
+      date: p.date,
+      amount: p.amount,
+      title: `${name(p.fromId)} paid ${name(p.toId)}`,
+      detail: 'Payment',
+      edit: () => onEditPayment(p),
+      remove: () => commit({ ...state, payments: state.payments.filter((x) => x.id !== p.id) }, 'Deleted payment'),
+    })),
+  ].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
+
+  return (
+    <section>
+      <h2>History</h2>
+      {!entries.length && <p className="muted">Purchases and payments will appear here.</p>}
+      <ul className="history">
+        {entries.map((e) => (
+          <li key={e.id}>
+            <div className="heading">
+              <b>{e.title}</b>
+              <span className="money">{money(e.amount)}</span>
+            </div>
+            <p className="muted">{e.detail}</p>
+            <div className="heading">
+              <span className="muted">{showDate(e.date)}</span>
+              <span>
+                <button className="link" aria-label={`Edit ${e.title}`} onClick={e.edit}>Edit</button>
+                <button className="link danger" aria-label={`Delete ${e.title}`} onClick={e.remove}>Delete</button>
+              </span>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}

@@ -1,0 +1,164 @@
+import { useState, type FormEvent } from 'react'
+import type { Commit } from '../App'
+import { CURRENCIES, formatMoney, parseAmount, splitEqually, toInput } from '../lib/money'
+import { newId, today } from '../lib/storage'
+import type { AppState, Purchase } from '../lib/types'
+import { AddFriend } from './AddFriend'
+import { Modal } from './Modal'
+
+interface Props {
+  state: AppState
+  commit: Commit
+  purchase?: Purchase
+  onSave: (p: Purchase) => void
+  onClose: () => void
+}
+
+export function PurchaseForm({ state, commit, purchase, onSave, onClose }: Props) {
+  // Archived people appear only when they are already part of this purchase.
+  const people = state.friends.filter(
+    (f) => !f.archived || f.id === purchase?.payerId || (purchase && Object.hasOwn(purchase.shares, f.id)),
+  )
+  const [description, setDescription] = useState(purchase?.description ?? '')
+  const [amountText, setAmountText] = useState(purchase ? toInput(purchase.amount) : '')
+  const [date, setDate] = useState(purchase?.date ?? today())
+  const [payerId, setPayerId] = useState(purchase?.payerId ?? people[0]?.id ?? '')
+  const [selected, setSelected] = useState(() => new Set(Object.keys(purchase?.shares ?? {})))
+  const [split, setSplit] = useState<Purchase['split']>(purchase?.split ?? 'equal')
+  const [custom, setCustom] = useState<Record<string, string>>(() =>
+    Object.fromEntries(Object.entries(purchase?.shares ?? {}).map(([id, share]) => [id, toInput(share)])),
+  )
+  const [error, setError] = useState('')
+
+  const money = (n: number) => formatMoney(n, state.currency)
+  const amount = parseAmount(amountText)
+  const ids = people.map((f) => f.id).filter((id) => selected.has(id))
+  const equal = amount ? splitEqually(amount, ids) : {}
+  const entered = ids.reduce((sum, id) => sum + (parseAmount(custom[id] ?? '') ?? 0), 0)
+  const remaining = (amount ?? 0) - entered
+
+  const toggle = (id: string) => {
+    const next = new Set(selected)
+    if (!next.delete(id)) next.add(id)
+    setSelected(next)
+  }
+
+  const chooseSplit = (next: Purchase['split']) => {
+    if (next === 'custom' && split === 'equal')
+      setCustom(Object.fromEntries(Object.entries(equal).map(([id, share]) => [id, toInput(share)])))
+    setSplit(next)
+  }
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (!description.trim()) return setError('Say what was bought.')
+    if (!amount) return setError('Enter an amount above zero, such as 9,000 or 9,000.50.')
+    if (!date) return setError('Choose a date.')
+    if (!payerId) return setError('Choose who paid.')
+    if (!ids.length) return setError('Choose at least one person it was for.')
+    let shares = equal
+    if (split === 'custom') {
+      const parsed = ids.map((id) => [id, parseAmount(custom[id] ?? '')] as const)
+      const missing = parsed.find(([, share]) => !share)
+      if (missing) {
+        const name = people.find((f) => f.id === missing[0])!.name
+        return setError(`Enter ${name}'s share, or untick them if it wasn't for them.`)
+      }
+      if (remaining !== 0)
+        return setError(
+          remaining > 0
+            ? `The shares are ${money(remaining)} short of the total.`
+            : `The shares are ${money(-remaining)} over the total.`,
+        )
+      shares = Object.fromEntries(parsed) as Record<string, number>
+    } else if (Object.values(shares).some((share) => !share)) {
+      return setError('That amount is too small to split between this many people.')
+    }
+    onSave({ id: purchase?.id ?? newId(), description: description.trim(), date, amount, payerId, split, shares })
+  }
+
+  return (
+    <Modal title={purchase ? 'Edit purchase' : 'Add purchase'} onClose={onClose}>
+      <form onSubmit={submit} noValidate>
+        <label>
+          What was bought?
+          <input value={description} maxLength={100} autoFocus onChange={(e) => setDescription(e.target.value)} />
+        </label>
+        <div className="pair">
+          <label>
+            Total ({CURRENCIES[state.currency].symbol.trim()})
+            <input inputMode="decimal" value={amountText} onChange={(e) => setAmountText(e.target.value)} />
+          </label>
+          <label>
+            Date
+            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          </label>
+        </div>
+        <label>
+          Who paid?
+          <select value={payerId} onChange={(e) => setPayerId(e.target.value)}>
+            {!payerId && <option value="">Choose someone</option>}
+            {people.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+          </select>
+        </label>
+
+        <fieldset>
+          <legend>Who was it for?</legend>
+          <button
+            type="button"
+            className="link"
+            onClick={() => setSelected(new Set(ids.length === people.length ? [] : people.map((f) => f.id)))}
+          >
+            {ids.length === people.length ? 'Clear all' : 'Select everyone'}
+          </button>
+          <ul className="people">
+            {people.map((f) => (
+              <li key={f.id}>
+                <label className="check">
+                  <input type="checkbox" checked={selected.has(f.id)} onChange={() => toggle(f.id)} />
+                  <span>{f.name}</span>
+                </label>
+                {selected.has(f.id) &&
+                  (split === 'custom' ? (
+                    <input
+                      className="share"
+                      inputMode="decimal"
+                      aria-label={`${f.name}'s share`}
+                      value={custom[f.id] ?? ''}
+                      onChange={(e) => setCustom({ ...custom, [f.id]: e.target.value })}
+                    />
+                  ) : (
+                    amount && <span className="money">{money(equal[f.id])}</span>
+                  ))}
+              </li>
+            ))}
+          </ul>
+          <AddFriend state={state} commit={commit} onAdded={(id) => setSelected(new Set(selected).add(id))} />
+        </fieldset>
+
+        <fieldset className="split">
+          <legend>How is it split?</legend>
+          <label className="check">
+            <input type="radio" name="split" checked={split === 'equal'} onChange={() => chooseSplit('equal')} />
+            Equally
+          </label>
+          <label className="check">
+            <input type="radio" name="split" checked={split === 'custom'} onChange={() => chooseSplit('custom')} />
+            Custom amounts
+          </label>
+          {split === 'custom' && amount && (
+            <p className="muted" aria-live="polite">
+              {remaining === 0 ? 'The shares match the total.' : remaining > 0 ? `${money(remaining)} left to assign.` : `${money(-remaining)} over the total.`}
+            </p>
+          )}
+        </fieldset>
+
+        {error && <p className="error" role="alert">{error}</p>}
+        <div className="actions">
+          <button type="button" onClick={onClose}>Cancel</button>
+          <button className="primary">{purchase ? 'Save changes' : 'Add purchase'}</button>
+        </div>
+      </form>
+    </Modal>
+  )
+}

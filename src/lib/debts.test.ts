@@ -1,0 +1,114 @@
+import { expect, test } from 'vitest'
+import { directDebts, explainDebt, netBalances, simplify } from './debts'
+import { splitEqually } from './money'
+import type { Payment, Purchase } from './types'
+
+const people = (...ids: string[]) => ids.map((id) => ({ id, name: id, archived: false }))
+let n = 0
+const buy = (payerId: string, amount: number, to: string[] | Record<string, number>): Purchase => ({
+  id: `p${n++}`,
+  description: 'x',
+  date: '2026-01-01',
+  amount,
+  payerId,
+  split: Array.isArray(to) ? 'equal' : 'custom',
+  shares: Array.isArray(to) ? splitEqually(amount, to) : to,
+})
+const pay = (fromId: string, toId: string, amount: number): Payment => ({
+  id: `y${n++}`,
+  date: '2026-01-01',
+  fromId,
+  toId,
+  amount,
+})
+
+const example = {
+  friends: people('ada', 'ben', 'chi'),
+  purchases: [buy('ada', 9000, ['ada', 'ben', 'chi']), buy('ben', 6000, ['ben', 'chi']), buy('chi', 2000, ['ada', 'chi'])],
+  payments: [] as Payment[],
+}
+
+test('worked example: direct and simplified', () => {
+  expect(directDebts(example)).toEqual([
+    { fromId: 'ben', toId: 'ada', amount: 3000 },
+    { fromId: 'chi', toId: 'ada', amount: 2000 },
+    { fromId: 'chi', toId: 'ben', amount: 3000 },
+  ])
+  expect(simplify(netBalances(example))).toEqual([{ fromId: 'chi', toId: 'ada', amount: 5000 }])
+})
+
+test('paying the simplified debt empties both views', () => {
+  const paid = { ...example, payments: [pay('chi', 'ada', 5000)] }
+  expect(simplify(netBalances(paid))).toEqual([])
+  expect(directDebts(paid)).toEqual([])
+})
+
+test('part payment leaves the rest', () => {
+  const part = { ...example, payments: [pay('chi', 'ada', 2000)] }
+  expect(simplify(netBalances(part))).toEqual([{ fromId: 'chi', toId: 'ada', amount: 3000 }])
+})
+
+test('payer who does not benefit, with custom shares', () => {
+  const s = { friends: people('a', 'b', 'c'), purchases: [buy('a', 1000, { b: 700, c: 300 })], payments: [] }
+  expect(directDebts(s)).toEqual([
+    { fromId: 'b', toId: 'a', amount: 700 },
+    { fromId: 'c', toId: 'a', amount: 300 },
+  ])
+})
+
+test('a pure circle needs no transfers', () => {
+  const s = {
+    friends: people('a', 'b', 'c'),
+    purchases: [buy('a', 10, { b: 10 }), buy('b', 10, { c: 10 }), buy('c', 10, { a: 10 })],
+    payments: [],
+  }
+  expect(simplify(netBalances(s))).toEqual([])
+  expect(directDebts(s)).toHaveLength(3)
+})
+
+test('finds separate groups that largest-first matching would miss', () => {
+  const b = new Map([['a', 6], ['b', 5], ['c', 4], ['d', -9], ['e', -4], ['f', -2]])
+  // {b,c,d} and {a,e,f} each balance, so four transfers are enough.
+  expect(simplify(b)).toHaveLength(4)
+})
+
+function randomLedger(seed: number, size: number) {
+  let x = seed + 1
+  const rand = (max: number) => (x = (x * 48271) % 2147483647) % max
+  const ids = Array.from({ length: size }, (_, i) => `f${i}`)
+  const purchases = Array.from({ length: 1 + rand(15) }, () => {
+    const to = ids.filter(() => rand(2))
+    return buy(ids[rand(size)], 100 + rand(100000), to.length ? to : [ids[0]])
+  })
+  const payments = Array.from({ length: rand(5) }, () => {
+    const from = rand(size)
+    return pay(ids[from], ids[(from + 1 + rand(size - 1)) % size], 1 + rand(5000))
+  })
+  return { friends: people(...ids), purchases, payments }
+}
+
+test('random ledgers: balances sum to zero and both views clear them', () => {
+  for (let seed = 0; seed < 300; seed++) {
+    const s = randomLedger(seed, 2 + (seed % 13))
+    const net = netBalances(s)
+    expect([...net.values()].reduce((a, b) => a + b, 0)).toBe(0)
+    const open = [...net.values()].filter(Boolean).length
+    const simple = simplify(net)
+    expect(simple.length).toBeLessThanOrEqual(Math.max(0, open - 1))
+    for (const debts of [simple, directDebts(s)]) {
+      const left = new Map(net)
+      for (const d of debts) {
+        expect(d.amount).toBeGreaterThan(0)
+        left.set(d.fromId, left.get(d.fromId)! + d.amount)
+        left.set(d.toId, left.get(d.toId)! - d.amount)
+      }
+      expect([...left.values()].every((v) => v === 0)).toBe(true)
+    }
+    for (const d of directDebts(s)) {
+      const e = explainDebt(d, s)
+      const total = [...e.purchases, ...e.payments].reduce((sum, i) => sum + i.amount, e.offset)
+      expect(total).toBe(d.amount)
+      if (!s.payments.length) expect(e.offset).toBe(0)
+    }
+  }
+})
