@@ -43,6 +43,8 @@ export function cleanAmount(text: string): string {
 /** Text suitable for putting back into an amount field. */
 export const toInput = (minor: Minor): string => decimals(minor)
 
+export const sumShares = (shares: Record<string, Minor>): Minor => Object.values(shares).reduce((a, b) => a + b, 0)
+
 /** Splits evenly; leftover units go one at a time to the earliest ids. */
 export function splitEqually(amount: Minor, ids: string[]): Record<string, Minor> {
   if (!ids.length) return {}

@@ -1,3 +1,4 @@
+import { personCard } from './card'
 import { netBalances, simplify } from './debts'
 import { formatMoney } from './money'
 import type { AppState } from './types'
@@ -9,4 +10,18 @@ export function summaryText(state: AppState): string {
   if (!debts.length) return 'Everyone is settled up.'
   const lines = debts.map((d) => `${name(d.fromId)} pays ${name(d.toId)} ${formatMoney(d.amount, state.currency)}`)
   return ['To settle up:', ...lines].join('\n')
+}
+
+/** A message to one person who needs to pay, with the same reasons as their card. */
+export function personText(state: AppState, id: string): string {
+  const [pay, why] = personCard(state, id).sections
+  const name = state.friends.find((f) => f.id === id)?.name ?? 'there'
+  const reasons = why.rows.map((r) => `${r.text}: ${r.amount}${r.detail ? ` (${r.detail})` : ''}`)
+  return [
+    `Hi ${name}, to settle up please pay:`,
+    ...pay.rows.map((r) => `${r.text}: ${r.amount}`),
+    '',
+    'How it adds up:',
+    ...reasons,
+  ].join('\n')
 }

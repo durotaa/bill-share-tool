@@ -24,6 +24,14 @@ test('the same purchase edited twice stays whole; an edit beats a deletion', () 
   expect(merge(start, having(base), having(base, buy('x', 300))).purchases).toEqual([buy('x', 300)])
 })
 
+test('the shares setting survives combining, whoever changed it', () => {
+  const on = { ...base, exactShares: true }
+  expect(merge(base, on, having(base, buy('x'))).exactShares).toBe(true)
+  expect(merge(base, having(base, buy('x')), on).exactShares).toBe(true)
+  expect(merge(on, { ...on, exactShares: false }, on).exactShares).toBe(false)
+  expect(merge(base, base, base)).toEqual(base)
+})
+
 test('a friend removed while being used in a new purchase is kept', () => {
   const theirs = { ...base, friends: base.friends.filter((f) => f.id !== c) }
   const result = merge(base, having(base, buy('x', 100, c)), theirs)

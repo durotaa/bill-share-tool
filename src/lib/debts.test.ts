@@ -56,6 +56,12 @@ test('payer who does not benefit, with custom shares', () => {
   ])
 })
 
+test.each([1000, 990, 1010])('shares of 1000 against a total of %i: the payer absorbs the gap', (total) => {
+  const s = { friends: people('a', 'b', 'c'), purchases: [buy('a', total, { a: 300, b: 400, c: 300 })], payments: [] }
+  expect(Object.fromEntries(netBalances(s))).toEqual({ a: 700, b: -400, c: -300 })
+  expect(simplify(netBalances(s))).toHaveLength(2)
+})
+
 test('a pure circle needs no transfers', () => {
   const s = {
     friends: people('a', 'b', 'c'),
@@ -78,7 +84,8 @@ function randomLedger(seed: number, size: number) {
   const ids = Array.from({ length: size }, (_, i) => `f${i}`)
   const purchases = Array.from({ length: 1 + rand(15) }, () => {
     const to = ids.filter(() => rand(2))
-    return buy(ids[rand(size)], 100 + rand(100000), to.length ? to : [ids[0]])
+    const p = buy(ids[rand(size)], 100 + rand(100000), to.length ? to : [ids[0]])
+    return rand(2) ? p : { ...p, amount: p.amount + 50 - rand(100) } // Half have a rounding gap.
   })
   const payments = Array.from({ length: rand(5) }, () => {
     const from = rand(size)

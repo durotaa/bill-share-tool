@@ -1,6 +1,6 @@
 import type { Commit } from '../App'
 import { nameOf } from '../lib/friends'
-import { formatMoney } from '../lib/money'
+import { formatMoney, sumShares } from '../lib/money'
 import type { AppState, Payment, Purchase } from '../lib/types'
 import { Avatar } from './Avatar'
 import { useConfirm } from './Confirm'
@@ -20,6 +20,12 @@ export function History({ state, commit, onEditPurchase, onEditPayment }: Props)
   const name = (id: string) => nameOf(state, id)
   const money = (n: number) => formatMoney(n, state.currency)
 
+  const gapNote = (p: Purchase) => {
+    const gap = p.amount - sumShares(p.shares)
+    if (!gap) return ''
+    return gap > 0 ? `. ${name(p.payerId)} covered the other ${money(gap)}` : `. Shares are ${money(-gap)} over the total`
+  }
+
   // Newest first; entries on the same date show the latest added first.
   const entries = [
     ...state.purchases.map((p) => ({
@@ -31,7 +37,7 @@ export function History({ state, commit, onEditPurchase, onEditPayment }: Props)
       detail:
         p.split === 'equal'
           ? `${name(p.payerId)} paid, split equally between ${Object.keys(p.shares).map(name).join(', ')}`
-          : `${name(p.payerId)} paid for ${Object.entries(p.shares).map(([id, s]) => `${name(id)} (${money(s)})`).join(', ')}`,
+          : `${name(p.payerId)} paid for ${Object.entries(p.shares).map(([id, s]) => `${name(id)} (${money(s)})`).join(', ')}${gapNote(p)}`,
       edit: () => onEditPurchase(p),
       remove: async () => {
         const yes = await confirm({

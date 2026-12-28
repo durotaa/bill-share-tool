@@ -35,9 +35,12 @@ export function merge(base: AppState, mine: AppState, theirs: AppState): AppStat
   for (const f of [...mine.friends, ...theirs.friends, ...base.friends])
     if (needed.has(f.id) && !friends.some((x) => x.id === f.id)) friends.push(f)
 
+  const exactShares = Boolean(mine.exactShares) !== Boolean(base.exactShares) ? mine.exactShares : theirs.exactShares
+
   return {
     version: 1,
     currency: mine.currency !== base.currency ? mine.currency : theirs.currency,
+    ...(exactShares === undefined ? {} : { exactShares }),
     friends,
     purchases,
     payments,

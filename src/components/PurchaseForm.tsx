@@ -26,29 +26,33 @@ export function PurchaseForm({ state, commit, purchase, onSave, onClose }: Props
   const [date, setDate] = useState(purchase?.date ?? today())
   const [payerId, setPayerId] = useState(purchase?.payerId ?? people[0]?.id ?? '')
   const [selected, setSelected] = useState(() => new Set(Object.keys(purchase?.shares ?? {})))
-  const [split, setSplit] = useState<Purchase['split']>(purchase?.split ?? 'equal')
+  const [split, setSplit] = useState<Purchase['split']>(purchase?.split ?? 'custom')
   const [custom, setCustom] = useState<Record<string, string>>(() =>
-    Object.fromEntries(Object.entries(purchase?.shares ?? {}).map(([id, share]) => [id, toInput(share)])),
+    purchase?.split === 'custom'
+      ? Object.fromEntries(Object.entries(purchase.shares).map(([id, share]) => [id, toInput(share)]))
+      : {},
   )
   const [error, setError] = useState('')
 
   const money = (n: number) => formatMoney(n, state.currency)
   const amount = parseAmount(amountText)
   const ids = people.map((f) => f.id).filter((id) => selected.has(id))
-  const equal = amount ? splitEqually(amount, ids) : {}
+  const equal = amount && split === 'equal' ? splitEqually(amount, ids) : {}
   const entered = ids.reduce((sum, id) => sum + (parseAmount(custom[id] ?? '') ?? 0), 0)
   const remaining = (amount ?? 0) - entered
+
+  const payer = people.find((f) => f.id === payerId)?.name ?? 'The payer'
+  const gapMessage =
+    remaining === 0
+      ? 'The shares match the total.'
+      : remaining > 0
+        ? `${money(remaining)} left${state.exactShares ? ' to assign.' : `. If you save now, ${payer} covers it.`}`
+        : `${money(-remaining)} over the total.${state.exactShares ? '' : ` If you save now, ${payer} gets the extra.`}`
 
   const toggle = (id: string) => {
     const next = new Set(selected)
     if (!next.delete(id)) next.add(id)
     setSelected(next)
-  }
-
-  const chooseSplit = (next: Purchase['split']) => {
-    if (next === 'custom' && split === 'equal')
-      setCustom(Object.fromEntries(Object.entries(equal).map(([id, share]) => [id, toInput(share)])))
-    setSplit(next)
   }
 
   const submit = (e: FormEvent) => {
@@ -66,11 +70,9 @@ export function PurchaseForm({ state, commit, purchase, onSave, onClose }: Props
         const name = people.find((f) => f.id === missing[0])!.name
         return setError(`Enter ${name}'s share, or untick them if it wasn't for them.`)
       }
-      if (remaining !== 0)
+      if (state.exactShares && remaining !== 0)
         return setError(
-          remaining > 0
-            ? `The shares are ${money(remaining)} short of the total.`
-            : `The shares are ${money(-remaining)} over the total.`,
+          `The shares are ${money(Math.abs(remaining))} ${remaining > 0 ? 'short of' : 'over'} the total. Fix them, or turn off this rule in Settings.`,
         )
       shares = Object.fromEntries(parsed) as Record<string, number>
     } else if (Object.values(shares).some((share) => !share)) {
@@ -141,16 +143,16 @@ export function PurchaseForm({ state, commit, purchase, onSave, onClose }: Props
         <fieldset className="split">
           <legend>How is it split?</legend>
           <label className="check">
-            <input type="radio" name="split" checked={split === 'equal'} onChange={() => chooseSplit('equal')} />
-            Equally
+            <input type="radio" name="split" checked={split === 'custom'} onChange={() => setSplit('custom')} />
+            Custom amounts
           </label>
           <label className="check">
-            <input type="radio" name="split" checked={split === 'custom'} onChange={() => chooseSplit('custom')} />
-            Custom amounts
+            <input type="radio" name="split" checked={split === 'equal'} onChange={() => setSplit('equal')} />
+            Equally
           </label>
           {split === 'custom' && amount && (
             <p className="muted" aria-live="polite">
-              {remaining === 0 ? 'The shares match the total.' : remaining > 0 ? `${money(remaining)} left to assign.` : `${money(-remaining)} over the total.`}
+              {gapMessage}
             </p>
           )}
         </fieldset>

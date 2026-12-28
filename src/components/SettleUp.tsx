@@ -6,7 +6,13 @@ import { summaryText } from '../lib/summary'
 import type { AppState, Debt } from '../lib/types'
 import { Avatar } from './Avatar'
 
-export function SettleUp({ state, onSettle }: { state: AppState; onSettle: (d: Debt) => void }) {
+interface Props {
+  state: AppState
+  onSettle: (d: Debt) => void
+  onShare: () => void
+}
+
+export function SettleUp({ state, onSettle, onShare }: Props) {
   const [copied, setCopied] = useState<{ text: string; ok: boolean } | null>(null)
   const name = (id: string) => nameOf(state, id)
   const money = (n: number) => formatMoney(n, state.currency)
@@ -37,8 +43,9 @@ export function SettleUp({ state, onSettle }: { state: AppState; onSettle: (d: D
   return (
     <>
       <section>
-        <div className="heading">
-          <h2>{transfers.length ? 'Who should pay whom' : 'Everyone is settled up'}</h2>
+        <h2>{transfers.length ? 'Who should pay whom' : 'Everyone is settled up'}</h2>
+        <div className="buttons">
+          <button className="primary" onClick={onShare}>Share card</button>
           <button onClick={copy}>{copied?.ok && copied.text === text ? 'Copied' : 'Copy summary'}</button>
         </div>
         {copied && !copied.ok && (

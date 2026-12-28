@@ -1,0 +1,83 @@
+import { expect, test } from 'vitest'
+import { groupCard, personCard, sinceSettled } from './card'
+import { splitEqually } from './money'
+import { personText } from './summary'
+import type { AppState, Payment, Purchase } from './types'
+
+const buy = (id: string, date: string, payerId: string, amount: number, to: string[]): Purchase => ({
+  id, date, payerId, amount, description: id, split: 'equal', shares: splitEqually(amount, to),
+})
+const pay = (id: string, date: string, fromId: string, toId: string, amount: number): Payment => ({ id, date, fromId, toId, amount })
+const state = (purchases: Purchase[], payments: Payment[] = []): AppState => ({
+  version: 1,
+  currency: 'NGN',
+  friends: ['Ada', 'Ben', 'Chi'].map((n) => ({ id: n, name: n, archived: false })),
+  purchases,
+  payments,
+})
+const example = [
+  buy('Dinner', '2026-01-01', 'Ada', 900000, ['Ada', 'Ben', 'Chi']),
+  buy('Taxi', '2026-01-02', 'Ben', 600000, ['Ben', 'Chi']),
+  buy('Snacks', '2026-01-03', 'Chi', 200000, ['Ada', 'Chi']),
+]
+const brief = (rows: { text: string; amount: string }[]) => rows.map((r) => `${r.text} ${r.amount}`)
+
+test('group card shows transfers, reasons and balances', () => {
+  const card = groupCard(state(example))
+  expect(card.total).toBe('₦5,000')
+  expect(card.sections.map((s) => s.heading)).toEqual(['Who pays whom', 'Why?', 'Balances'])
+  expect(brief(card.sections[0].rows)).toEqual(['Chi pays Ada ₦5,000'])
+  expect(brief(card.sections[1].rows)).toContain('Snacks, paid by Chi −₦1,000')
+  expect(brief(card.sections[2].rows)).toEqual(['Ada is owed ₦5,000', 'Ben settled', 'Chi owes ₦5,000'])
+})
+
+test('personal card adds up to what they pay', () => {
+  const card = personCard(state(example), 'Chi')
+  expect(card.label).toBe('Chi, you owe')
+  expect(brief(card.sections[0].rows)).toEqual(['Ada ₦5,000'])
+  expect(brief(card.sections[1].rows)).toEqual(['Dinner ₦3,000', 'Taxi ₦3,000', 'Snacks −₦1,000', 'You owe ₦5,000'])
+})
+
+test('history from before they were last settled is left out', () => {
+  const s = state([...example, buy('Fuel', '2026-02-01', 'Ada', 100000, ['Chi'])], [pay('x', '2026-01-04', 'Chi', 'Ada', 500000)])
+  expect(brief(personCard(s, 'Chi').sections[1].rows)).toEqual(['Fuel ₦1,000', 'You owe ₦1,000'])
+})
+
+test('long histories are totalled, not dropped', () => {
+  const many = Array.from({ length: 10 }, (_, i) => buy(`P${i}`, `2026-01-1${i}`, 'Ada', 10000, ['Chi']))
+  const rows = brief(personCard(state(many), 'Chi').sections[1].rows)
+  expect(rows[0]).toBe('5 earlier items ₦500')
+  expect(rows).toHaveLength(7)
+})
+
+test('a payer who covered a rounding gap still gets a card that adds up', () => {
+  const rounded = { ...buy('Fuel', '2026-01-01', 'Ben', 99000, ['Ben', 'Ada']), amount: 100000 }
+  const card = personCard(state([rounded, buy('Rent', '2026-01-02', 'Ada', 200000, ['Ben'])]), 'Ben')
+  expect(brief(card.sections[1].rows)).toEqual(['Fuel −₦495', 'Rent ₦2,000', 'You owe ₦1,505'])
+})
+
+test('message to one person', () => {
+  expect(personText(state(example), 'Chi')).toBe(
+    [
+      'Hi Chi, to settle up please pay:',
+      'Ada: ₦5,000',
+      '',
+      'How it adds up:',
+      'Dinner: ₦3,000 (Your share, paid by Ada)',
+      'Taxi: ₦3,000 (Your share, paid by Ben)',
+      'Snacks: −₦1,000 (You paid ₦2,000, and your share was ₦1,000)',
+      'You owe: ₦5,000',
+    ].join('\n'),
+  )
+})
+
+test('settled group', () => {
+  const card = groupCard(state(example, [pay('x', '2026-01-04', 'Chi', 'Ada', 500000)]))
+  expect(card.label).toBe('Everyone is settled up')
+  expect(card.sections.map((s) => s.heading)).toEqual(['Balances'])
+})
+
+test('dropping settled lines never changes the total', () => {
+  const lines = [5, -5, 3, 4, -7, 2, 6].map((amount, i) => ({ id: `${i}`, date: '2026-01-01', text: '', amount }))
+  expect(sinceSettled(lines).map((l) => l.amount)).toEqual([2, 6])
+})

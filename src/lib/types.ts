@@ -16,7 +16,7 @@ export interface Purchase {
   amount: Minor
   payerId: string
   split: 'equal' | 'custom'
-  /** What each beneficiary's portion cost. Always sums to `amount`. */
+  /** What each beneficiary's portion cost. May differ from `amount`; the payer absorbs the gap. */
   shares: Record<string, Minor>
 }
 
@@ -31,6 +31,8 @@ export interface Payment {
 export interface AppState {
   version: 1
   currency: string
+  /** When true, custom shares must add up to the total. Missing in older data, which means false. */
+  exactShares?: boolean
   friends: Friend[]
   purchases: Purchase[]
   payments: Payment[]

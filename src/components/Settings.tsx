@@ -1,11 +1,11 @@
 import { useState, type ChangeEvent } from 'react'
 import type { Commit } from '../App'
-import { CURRENCIES } from '../lib/money'
 import { initialState, parseState, today } from '../lib/storage'
 import type { LedgerStore } from '../lib/store'
 import type { AppState } from '../lib/types'
 import { Account } from './Account'
 import { useConfirm } from './Confirm'
+import { Preferences } from './Preferences'
 
 interface Props {
   state: AppState
@@ -63,22 +63,13 @@ export function Settings({ state, commit, signedIn, canSignIn, store }: Props) {
       danger: true,
     })
     if (yes)
-      commit({ ...initialState(), currency: state.currency }, 'Everything cleared')
+      commit({ ...initialState(), currency: state.currency, exactShares: state.exactShares }, 'Everything cleared')
   }
 
   return (
     <>
       {(canSignIn || signedIn) && <Account signedIn={signedIn} store={store} />}
-      <section>
-        <h2>Currency</h2>
-        <label>
-          Show amounts in
-          <select value={state.currency} onChange={(e) => commit({ ...state, currency: e.target.value })}>
-            {Object.entries(CURRENCIES).map(([code, c]) => <option key={code} value={code}>{c.label}</option>)}
-          </select>
-        </label>
-        <p className="muted">This changes the symbol only. It does not convert amounts.</p>
-      </section>
+      <Preferences state={state} commit={commit} signedIn={signedIn} />
       <section>
         <h2>Backup</h2>
         <p className="muted">

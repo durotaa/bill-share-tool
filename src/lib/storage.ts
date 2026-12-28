@@ -40,6 +40,7 @@ export function parseState(json: string): AppState {
   const ids = new Set(s.friends.map((f) => f?.id))
   const valid =
     Object.hasOwn(CURRENCIES, s.currency) &&
+    (s.exactShares === undefined || typeof s.exactShares === 'boolean') &&
     [s.friends, s.purchases, s.payments].every(unique) &&
     s.friends.every((f) => text(f.name) && typeof f.archived === 'boolean') &&
     s.purchases.every((p) => {
@@ -51,8 +52,8 @@ export function parseState(json: string): AppState {
         money(p.amount) &&
         ids.has(p.payerId) &&
         (p.split === 'equal' || p.split === 'custom') &&
-        shares.every(([id, share]) => ids.has(id) && money(share)) &&
-        shares.reduce((sum, [, share]) => sum + share, 0) === p.amount
+        shares.length > 0 &&
+        shares.every(([id, share]) => ids.has(id) && money(share))
       )
     }) &&
     s.payments.every(

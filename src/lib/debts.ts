@@ -1,3 +1,4 @@
+import { sumShares } from './money'
 import type { AppState, Debt, Minor, Payment, Purchase } from './types'
 
 type Ledger = Pick<AppState, 'friends' | 'purchases' | 'payments'>
@@ -7,7 +8,8 @@ export function netBalances({ friends, purchases, payments }: Ledger): Map<strin
   const net = new Map(friends.map((f) => [f.id, 0]))
   const add = (id: string, amount: Minor) => net.set(id, (net.get(id) ?? 0) + amount)
   for (const p of purchases) {
-    add(p.payerId, p.amount)
+    // Credited with the shares, not the total, so any rounding gap stays with the payer.
+    add(p.payerId, sumShares(p.shares))
     for (const [id, share] of Object.entries(p.shares)) add(id, -share)
   }
   for (const p of payments) {

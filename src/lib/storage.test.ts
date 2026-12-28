@@ -18,7 +18,9 @@ test('rejects files that are unrelated or would break the sums', () => {
   expect(load({ purchases: [purchase] })).not.toThrow()
   expect(() => parseState('nope')).toThrow()
   expect(() => parseState('null')).toThrow()
-  expect(load({ purchases: [{ ...purchase, amount: 101 }] })).toThrow()
+  expect(load({ purchases: [{ ...purchase, amount: 101 }] })).not.toThrow() // A rounding gap is allowed.
+  expect(load({ purchases: [{ ...purchase, amount: 1.5 }] })).toThrow()
+  expect(load({ purchases: [{ ...purchase, shares: {} }] })).toThrow()
   expect(load({ purchases: [{ ...purchase, payerId: 'ghost' }] })).toThrow()
   expect(load({ purchases: [purchase, purchase] })).toThrow()
   expect(load({ friends: [null] })).toThrow()

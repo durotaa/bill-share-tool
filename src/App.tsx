@@ -5,6 +5,7 @@ import { PaymentForm } from './components/PaymentForm'
 import { PurchaseForm } from './components/PurchaseForm'
 import { Settings } from './components/Settings'
 import { SettleUp } from './components/SettleUp'
+import { ShareCard } from './components/ShareCard'
 import { getSession, remote, signOut } from './lib/cloud'
 import { netBalances, simplify } from './lib/debts'
 import { formatMoney } from './lib/money'
@@ -14,7 +15,7 @@ import type { AppState, Debt, Payment, Purchase } from './lib/types'
 
 const TABS = ['Settle up', 'History', 'Friends', 'Settings'] as const
 type Tab = (typeof TABS)[number]
-type Open = { kind: 'purchase'; purchase?: Purchase } | { kind: 'payment'; payment: Payment; isNew: boolean } | null
+type Open = { kind: 'purchase'; purchase?: Purchase } | { kind: 'payment'; payment: Payment; isNew: boolean } | { kind: 'share' } | null
 
 const ICONS: Record<Tab, ReactNode> = {
   'Settle up': <path d="M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4" />,
@@ -45,7 +46,8 @@ export default function App() {
   const [canSignIn, setCanSignIn] = useState(false)
   const [tab, setTab] = useState<Tab>('Settle up')
   const [open, setOpen] = useState<Open>(null)
-  const [undo, setUndo] = useState<{ notice: string; previous: AppState; after: AppState } | null>(null)
+  /** With `previous` the message offers Undo; without it, a card to share. */
+  const [toast, setToast] = useState<{ notice: string; previous?: AppState; after: AppState } | null>(null)
   const signedIn = place === 'online'
 
   const commit: Commit = (next, notice) => {
@@ -53,7 +55,7 @@ export default function App() {
     const previous = store.getSnapshot().state
     const after = typeof next === 'function' ? next(previous) : next
     store.commit(after)
-    setUndo(notice ? { notice, previous, after } : null)
+    setToast(notice ? { notice, previous, after } : null)
   }
 
   useEffect(() => {
@@ -81,10 +83,16 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    if (!undo) return
-    const timer = setTimeout(() => setUndo(null), 8000)
+    if (!toast) return
+    const timer = setTimeout(() => setToast(null), 8000)
     return () => clearTimeout(timer)
-  }, [undo])
+  }, [toast])
+
+  const saveEntry = (next: AppState, notice: string) => {
+    commit(next)
+    setToast({ notice, after: next })
+    setOpen(null)
+  }
 
   const settle = (debt: Debt) =>
     setOpen({ kind: 'payment', isNew: true, payment: { id: newId(), date: today(), ...debt } })
@@ -155,7 +163,7 @@ export default function App() {
       )}
 
       <main className={tab === 'Settle up' ? 'wide' : undefined}>
-        {tab === 'Settle up' && <SettleUp state={state} onSettle={settle} />}
+        {tab === 'Settle up' && <SettleUp state={state} onSettle={settle} onShare={() => setOpen({ kind: 'share' })} />}
         {tab === 'History' && (
           <History
             state={state}
@@ -175,8 +183,7 @@ export default function App() {
           purchase={open.purchase}
           onClose={() => setOpen(null)}
           onSave={(p) => {
-            commit({ ...state, purchases: upsert(state.purchases, p) })
-            setOpen(null)
+            saveEntry({ ...state, purchases: upsert(state.purchases, p) }, 'Purchase saved')
           }}
         />
       )}
@@ -187,18 +194,30 @@ export default function App() {
           isNew={open.isNew}
           onClose={() => setOpen(null)}
           onSave={(p) => {
-            commit({ ...state, payments: upsert(state.payments, p) })
-            setOpen(null)
+            saveEntry({ ...state, payments: upsert(state.payments, p) }, 'Payment saved')
           }}
         />
       )}
 
+      {open?.kind === 'share' && <ShareCard state={state} onClose={() => setOpen(null)} />}
+
       <div className="toast-area" role="status">
         {/* Hidden if the data has changed since, so Undo can't wipe newer changes. */}
-        {undo && undo.after === state && (
+        {toast && toast.after === state && (
           <div className="toast">
-            {undo.notice}
-            <button onClick={() => commit(undo.previous)}>Undo</button>
+            {toast.notice}
+            {toast.previous ? (
+              <button onClick={() => commit(toast.previous!)}>Undo</button>
+            ) : (
+              <button
+                onClick={() => {
+                  setToast(null)
+                  setOpen({ kind: 'share' })
+                }}
+              >
+                Share card
+              </button>
+            )}
           </div>
         )}
       </div>
