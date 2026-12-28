@@ -137,7 +137,7 @@ export default function App() {
                 <p role="alert">The online copy could not be loaded. Check your connection and try again.</p>
                 <div className="buttons">
                   <button className="primary" onClick={() => void store.sync()}>Try again</button>
-                  <button onClick={() => void signOut().then(store.close, () => {})}>Sign out</button>
+                  <button className="sign-out" onClick={() => void signOut().then(store.close, () => {})}>Sign out</button>
                 </div>
               </>
             ) : (

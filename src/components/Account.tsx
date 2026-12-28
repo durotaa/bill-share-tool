@@ -57,9 +57,9 @@ export function Account({ signedIn, store }: { signedIn: boolean; store: LedgerS
     return (
       <section>
         <h2>Signed in</h2>
-        <p className="muted">Everyone with the password sees and edits the same purchases.</p>
+        <p className="muted">Everyone with the password sees and adds to the same purchases.</p>
         {notice}
-        <button disabled={busy} onClick={leave}>Sign out</button>
+        <button className="sign-out" disabled={busy} onClick={leave}>Sign out</button>
       </section>
     )
 
