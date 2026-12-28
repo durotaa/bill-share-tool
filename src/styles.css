@@ -35,6 +35,9 @@ ul { list-style: none; }
 
 .app { max-width: 60rem; margin: 0 auto; padding: 0 1rem 7.5rem; }
 
+/* Fonts would compete with the app's code on a slow connection, so the loading screen uses the device's own. */
+.loading, .loading * { font-family: system-ui, sans-serif; }
+
 /* Header */
 header {
   margin: 0 -1rem;

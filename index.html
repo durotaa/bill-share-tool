@@ -29,7 +29,15 @@
     <title>Bill Share</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Shown until the app has loaded, then replaced by it. Styled to avoid fetching fonts first. -->
+      <div class="app loading">
+        <header>
+          <div class="brand"><h1>Bill Share</h1></div>
+          <div class="total"><p role="status">Loading</p></div>
+        </header>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

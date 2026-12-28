@@ -13,3 +13,7 @@ createRoot(document.getElementById('root')!).render(
     </ConfirmProvider>
   </StrictMode>,
 )
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator)
+  // After loading, so it never competes with the app for a slow connection.
+  window.addEventListener('load', () => void navigator.serviceWorker.register('/sw.js').catch(() => {}))
