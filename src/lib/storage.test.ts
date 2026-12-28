@@ -3,7 +3,7 @@ import { initialState, parseState } from './storage'
 
 test('starting state', () => {
   const s = initialState()
-  expect(s.friends.map((f) => f.name)).toEqual(['Chinedu', 'Aisha', 'Tunde', 'Ngozi', 'Efe'])
+  expect(s.friends.map((f) => f.name)).toEqual(['Chinedu', 'Aisha', 'Tunde'])
   expect(s.currency).toBe('NGN')
   expect(parseState(JSON.stringify(s))).toEqual(s)
 })

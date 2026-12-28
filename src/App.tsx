@@ -6,6 +6,7 @@ import { PurchaseForm } from './components/PurchaseForm'
 import { Settings } from './components/Settings'
 import { SettleUp } from './components/SettleUp'
 import { ShareCard } from './components/ShareCard'
+import { ThemeToggle } from './components/ThemeToggle'
 import { getSession, remote, signOut } from './lib/cloud'
 import { netBalances, simplify } from './lib/debts'
 import { formatMoney } from './lib/money'
@@ -128,11 +129,14 @@ export default function App() {
       <header>
         <div className="brand">
           <h1>Bill Share</h1>
-          {(canSignIn || signedIn) && (
-            <button className="sync" onClick={() => setTab('Settings')}>
-              {signedIn ? SYNC_LABEL[status] : 'Sign in'}
-            </button>
-          )}
+          <div className="brand-actions">
+            {(canSignIn || signedIn) && (
+              <button className="sync" onClick={() => setTab('Settings')}>
+                {signedIn ? SYNC_LABEL[status] : 'Sign in'}
+              </button>
+            )}
+            <ThemeToggle />
+          </div>
         </div>
         <div className="total">
           <div>

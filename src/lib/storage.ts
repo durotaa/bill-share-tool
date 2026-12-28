@@ -2,7 +2,7 @@ import { CURRENCIES } from './money.js' // The extension is needed because the s
 import type { AppState } from './types.js'
 
 export const STORAGE_KEY = 'bill-share'
-const STARTING_PEOPLE = ['Chinedu', 'Aisha', 'Tunde', 'Ngozi', 'Efe']
+const STARTING_PEOPLE = ['Chinedu', 'Aisha', 'Tunde']
 
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10)
 

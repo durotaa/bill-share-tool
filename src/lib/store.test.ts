@@ -110,7 +110,7 @@ test('two people logging at once both keep their changes', async () => {
   for (const s of [remote.row!.data, a.getSnapshot().state, b.getSnapshot().state]) {
     expect(names(s)).toContain('FromA')
     expect(names(s)).toContain('FromB')
-    expect(s.friends).toHaveLength(7)
+    expect(s.friends).toHaveLength(5)
   }
 })
 
@@ -160,7 +160,7 @@ test('a lost reply does not duplicate anything', async () => {
   remote.loseReply = false
   await a.sync()
   expect(a.getSnapshot().status).toBe('saved')
-  expect(a.getSnapshot().state.friends).toHaveLength(6)
+  expect(a.getSnapshot().state.friends).toHaveLength(4)
 })
 
 test('unreadable online data is never overwritten', async () => {
