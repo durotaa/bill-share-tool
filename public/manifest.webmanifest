@@ -1,0 +1,15 @@
+{
+  "name": "Bill Share",
+  "short_name": "Bill Share",
+  "description": "Log shared purchases and see who should pay whom.",
+  "id": "/",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#1c2763",
+  "theme_color": "#1c2763",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-square-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
