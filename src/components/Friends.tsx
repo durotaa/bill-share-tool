@@ -4,14 +4,16 @@ import { hasHistory, nameProblem } from '../lib/friends'
 import type { AppState, Friend } from '../lib/types'
 import { AddFriend } from './AddFriend'
 import { Avatar } from './Avatar'
+import { useConfirm } from './Confirm'
 
 export function Friends({ state, commit }: { state: AppState; commit: Commit }) {
+  const confirm = useConfirm()
   const [editing, setEditing] = useState<{ id: string; name: string; error?: string } | null>(null)
   const active = state.friends.filter((f) => !f.archived)
   const archived = state.friends.filter((f) => f.archived)
 
-  const update = (id: string, change: Partial<Friend>, notice?: string) =>
-    commit({ ...state, friends: state.friends.map((f) => (f.id === id ? { ...f, ...change } : f)) }, notice)
+  const update = (id: string, change: Partial<Friend>) =>
+    commit({ ...state, friends: state.friends.map((f) => (f.id === id ? { ...f, ...change } : f)) })
 
   const rename = (e: FormEvent) => {
     e.preventDefault()
@@ -22,10 +24,27 @@ export function Friends({ state, commit }: { state: AppState; commit: Commit }) 
     setEditing(null)
   }
 
-  const remove = (f: Friend) =>
-    hasHistory(state, f.id)
-      ? update(f.id, { archived: true }, `Archived ${f.name}. Their history and balance are kept.`)
-      : commit({ ...state, friends: state.friends.filter((x) => x.id !== f.id) }, `Removed ${f.name}`)
+  const remove = async (f: Friend) => {
+    const yes = await confirm({
+      title: `Remove ${f.name}?`,
+      detail: hasHistory(state, f.id)
+        ? `${f.name} can't be picked for new purchases, but their history and balance stay. You can restore them later.`
+        : `${f.name} has no purchases or payments, so they will be deleted from the list.`,
+      action: 'Remove friend',
+      danger: true,
+    })
+    if (!yes) return
+    // Checked again on the newest data, in case someone has just logged something for them.
+    commit(
+      (s) => ({
+        ...s,
+        friends: hasHistory(s, f.id)
+          ? s.friends.map((x) => (x.id === f.id ? { ...x, archived: true } : x))
+          : s.friends.filter((x) => x.id !== f.id),
+      }),
+      `Removed ${f.name}`,
+    )
+  }
 
   return (
     <>

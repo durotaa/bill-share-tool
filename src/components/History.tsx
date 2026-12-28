@@ -3,6 +3,7 @@ import { nameOf } from '../lib/friends'
 import { formatMoney } from '../lib/money'
 import type { AppState, Payment, Purchase } from '../lib/types'
 import { Avatar } from './Avatar'
+import { useConfirm } from './Confirm'
 
 interface Props {
   state: AppState
@@ -15,6 +16,7 @@ const showDate = (date: string) =>
   new Date(`${date}T00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 
 export function History({ state, commit, onEditPurchase, onEditPayment }: Props) {
+  const confirm = useConfirm()
   const name = (id: string) => nameOf(state, id)
   const money = (n: number) => formatMoney(n, state.currency)
 
@@ -31,8 +33,16 @@ export function History({ state, commit, onEditPurchase, onEditPayment }: Props)
           ? `${name(p.payerId)} paid, split equally between ${Object.keys(p.shares).map(name).join(', ')}`
           : `${name(p.payerId)} paid for ${Object.entries(p.shares).map(([id, s]) => `${name(id)} (${money(s)})`).join(', ')}`,
       edit: () => onEditPurchase(p),
-      remove: () =>
-        commit({ ...state, purchases: state.purchases.filter((x) => x.id !== p.id) }, `Deleted ${p.description}`),
+      remove: async () => {
+        const yes = await confirm({
+          title: 'Delete this purchase?',
+          detail: `${p.description}, ${money(p.amount)}, paid by ${name(p.payerId)}. Everyone's balances will be recalculated without it.`,
+          action: 'Delete purchase',
+          danger: true,
+        })
+        if (yes)
+          commit((s) => ({ ...s, purchases: s.purchases.filter((x) => x.id !== p.id) }), `Deleted ${p.description}`)
+      },
     })),
     ...state.payments.map((p) => ({
       id: p.id,
@@ -42,7 +52,15 @@ export function History({ state, commit, onEditPurchase, onEditPayment }: Props)
       title: `${name(p.fromId)} paid ${name(p.toId)}`,
       detail: 'Payment',
       edit: () => onEditPayment(p),
-      remove: () => commit({ ...state, payments: state.payments.filter((x) => x.id !== p.id) }, 'Deleted payment'),
+      remove: async () => {
+        const yes = await confirm({
+          title: 'Delete this payment?',
+          detail: `${name(p.fromId)} paid ${name(p.toId)} ${money(p.amount)}. That amount will count as owed again.`,
+          action: 'Delete payment',
+          danger: true,
+        })
+        if (yes) commit((s) => ({ ...s, payments: s.payments.filter((x) => x.id !== p.id) }), 'Deleted payment')
+      },
     })),
   ].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
 

@@ -177,3 +177,11 @@ test('a change that refers to someone missing is refused', () => {
   expect(a.getSnapshot().state).toBe(s)
   expect(a.getSnapshot().problem).toBeTruthy()
 })
+
+test('never claims to be saved before a change has been sent', async () => {
+  const a = await signedIn()
+  add(a, 'Kemi')
+  expect(a.getSnapshot().status).toBe('syncing')
+  await settle()
+  expect(a.getSnapshot().status).toBe('saved')
+})

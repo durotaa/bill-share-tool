@@ -31,7 +31,7 @@ const SYNC_LABEL: Record<Status, string> = {
 }
 
 /** Saves a change. The optional notice is shown with an Undo button. */
-export type Commit = (next: AppState, notice?: string) => void
+export type Commit = (next: AppState | ((latest: AppState) => AppState), notice?: string) => void
 
 const upsert = <T extends { id: string }>(rows: T[], row: T) =>
   rows.some((r) => r.id === row.id) ? rows.map((r) => (r.id === row.id ? row : r)) : [...rows, row]
@@ -49,8 +49,11 @@ export default function App() {
   const signedIn = place === 'online'
 
   const commit: Commit = (next, notice) => {
-    store.commit(next)
-    setUndo(notice ? { notice, previous: state, after: next } : null)
+    // Others may have saved while a confirmation was open, so work from the newest data.
+    const previous = store.getSnapshot().state
+    const after = typeof next === 'function' ? next(previous) : next
+    store.commit(after)
+    setUndo(notice ? { notice, previous, after } : null)
   }
 
   useEffect(() => {

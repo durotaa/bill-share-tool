@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from 'react'
 import { signIn, signOut } from '../lib/cloud'
 import type { LedgerStore } from '../lib/store'
+import { useConfirm } from './Confirm'
 
 export function Account({ signedIn, store }: { signedIn: boolean; store: LedgerStore }) {
+  const confirm = useConfirm()
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -32,14 +34,15 @@ export function Account({ signedIn, store }: { signedIn: boolean; store: LedgerS
     })
   }
 
-  const leave = () => {
-    if (
-      store.hasUnsentChanges &&
-      !window.confirm(
-        'Some changes have not been saved online yet. They will stay in this browser until you sign in here again. Sign out anyway?',
-      )
-    )
-      return
+  const leave = async () => {
+    const yes = await confirm({
+      title: 'Sign out on this device?',
+      detail: store.hasUnsentChanges
+        ? 'Some changes have not been saved online yet. They will stay in this browser until you sign in here again.'
+        : 'The shared purchases stay online. You will need the password to see them here again.',
+      action: 'Sign out',
+    })
+    if (!yes) return
     void run(async () => {
       await signOut()
       store.close()

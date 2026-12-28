@@ -70,7 +70,7 @@ export class LedgerStore {
       this.set({ problem: 'That was not saved, because someone in it is no longer on the list. Please try again.' })
       return
     }
-    this.set({ state })
+    this.set({ state, status: this.snap.place === 'online' ? 'syncing' : 'local' })
     this.persist()
     void this.sync()
   }

@@ -61,6 +61,8 @@ button, .button { padding: 0.5rem 1rem; font-weight: 600; cursor: pointer; white
 button:hover, .button:hover { border-color: var(--accent); }
 button:disabled { opacity: 0.6; cursor: default; }
 .primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.destructive { background: var(--danger); border-color: var(--danger); }
+.confirm-detail { margin: 0.75rem 0 1.5rem; }
 .link { border: 0; background: none; padding: 0.5rem; color: var(--accent); }
 .link:hover { text-decoration: underline; }
 .danger { color: var(--danger); }
