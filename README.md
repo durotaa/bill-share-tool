@@ -29,6 +29,7 @@ The app creates its own database tables. Changing `APP_PASSWORD` and redeploying
   can see and change everything.
 
 The first person to sign in moves the purchases logged in their browser online. When people make changes at the same
-time, the changes are combined. Purchases and payments are confirmed before saving, and can't be edited or deleted afterwards.
+time, the changes are combined. Purchases and payments are confirmed
+before saving. A purchase can be edited later from History; a payment can't be changed once saved.
 
 The starting names are part of the public code (`src/lib/storage.ts`).

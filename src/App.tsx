@@ -18,7 +18,7 @@ import type { AppState, Debt, Payment, Purchase } from './lib/types'
 
 const TABS = ['Settle up', 'History', 'Friends', 'Settings'] as const
 type Tab = (typeof TABS)[number]
-type Open = { kind: 'purchase' } | { kind: 'payment'; payment: Payment } | { kind: 'share' } | null
+type Open = { kind: 'purchase'; purchase?: Purchase } | { kind: 'payment'; payment: Payment } | { kind: 'share' } | null
 
 const ICONS: Record<Tab, ReactNode> = {
   'Settle up': <path d="M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4" />,
@@ -96,27 +96,34 @@ export default function App() {
   }
 
   const money = (n: number) => formatMoney(n, state.currency)
-  const locked = {
-    title: 'Check before you save',
-    warning: 'Once saved, you cannot edit or delete it.',
-    cancel: 'Go back',
-  }
+  const check = { title: 'Check before you save', cancel: 'Go back' }
 
   // Going back returns to the form with everything still filled in.
   const savePurchase = async (p: Purchase) => {
     const yes = await confirm({
-      ...locked,
+      ...check,
       figure: money(p.amount),
       detail: `${p.description}, paid by ${nameOf(state, p.payerId)}. Everyone's share:`,
       rows: Object.entries(p.shares).map(([id, share]) => [nameOf(state, id), money(share)]),
       action: `Yes, save ${money(p.amount)}`,
     })
-    if (yes) saveEntry((s) => ({ ...s, purchases: [...s.purchases, p] }), 'Purchase saved')
+    if (!yes) return
+    // An edited purchase keeps its id, so it replaces the old version.
+    saveEntry(
+      (s) => ({
+        ...s,
+        purchases: s.purchases.some((x) => x.id === p.id)
+          ? s.purchases.map((x) => (x.id === p.id ? p : x))
+          : [...s.purchases, p],
+      }),
+      'Purchase saved',
+    )
   }
 
   const savePayment = async (p: Payment) => {
     const yes = await confirm({
-      ...locked,
+      ...check,
+      warning: 'Once saved, you cannot edit or delete it.',
       figure: money(p.amount),
       detail: `${nameOf(state, p.fromId)} paid ${nameOf(state, p.toId)}. Only save this if the money has been sent.`,
       action: `Yes, save ${money(p.amount)}`,
@@ -196,13 +203,19 @@ export default function App() {
 
       <main className={tab === 'Settle up' ? 'wide' : undefined}>
         {tab === 'Settle up' && <SettleUp state={state} onSettle={settle} onShare={() => setOpen({ kind: 'share' })} />}
-        {tab === 'History' && <History state={state} />}
+        {tab === 'History' && <History state={state} onEdit={(purchase) => setOpen({ kind: 'purchase', purchase })} />}
         {tab === 'Friends' && <Friends state={state} commit={commit} />}
         {tab === 'Settings' && <Settings state={state} commit={commit} signedIn={signedIn} canSignIn={canSignIn} store={store} />}
       </main>
 
       {open?.kind === 'purchase' && (
-        <PurchaseForm state={state} commit={commit} onClose={() => setOpen(null)} onSave={savePurchase} />
+        <PurchaseForm
+          state={state}
+          commit={commit}
+          purchase={open.purchase}
+          onClose={() => setOpen(null)}
+          onSave={savePurchase}
+        />
       )}
       {open?.kind === 'payment' && (
         <PaymentForm state={state} payment={open.payment} onClose={() => setOpen(null)} onSave={savePayment} />

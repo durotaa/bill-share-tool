@@ -6,8 +6,13 @@ import { Avatar } from './Avatar'
 const showDate = (date: string) =>
   new Date(`${date}T00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 
-/** Read-only on purpose: entries are checked before saving and then can't be changed. */
-export function History({ state }: { state: AppState }) {
+interface Props {
+  state: AppState
+  onEdit: (p: Purchase) => void
+}
+
+/** Purchases can be edited. Settlements can't be changed once saved, on purpose. */
+export function History({ state, onEdit }: Props) {
   const name = (id: string) => nameOf(state, id)
   const money = (n: number) => formatMoney(n, state.currency)
 
@@ -29,6 +34,7 @@ export function History({ state }: { state: AppState }) {
         p.split === 'equal'
           ? `${name(p.payerId)} paid, split equally between ${Object.keys(p.shares).map(name).join(', ')}`
           : `${name(p.payerId)} paid for ${Object.entries(p.shares).map(([id, s]) => `${name(id)} (${money(s)})`).join(', ')}${gapNote(p)}`,
+      edit: () => onEdit(p),
     })),
     ...state.payments.map((p) => ({
       id: p.id,
@@ -37,6 +43,7 @@ export function History({ state }: { state: AppState }) {
       by: p.fromId,
       title: `${name(p.fromId)} paid ${name(p.toId)}`,
       detail: 'Payment',
+      edit: undefined,
     })),
   ].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
 
@@ -57,6 +64,7 @@ export function History({ state }: { state: AppState }) {
                     <span className="money">{money(e.amount)}</span>
                   </div>
                   <p className="muted">{e.detail}</p>
+                  {e.edit && <button className="link" aria-label={`Edit ${e.title}`} onClick={e.edit}>Edit</button>}
                 </div>
               </li>
             ))}

@@ -6,3 +6,4 @@ dist
 .env
 .env.*
 BACKLOG.private.md
+WORKLOG.private.md

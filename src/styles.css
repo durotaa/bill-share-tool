@@ -168,6 +168,7 @@ details[open] summary > :first-child::before { rotate: 135deg; }
 
 /* History */
 .history li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.75rem; padding: 0.75rem 0; }
+.history .link { padding-left: 0; }
 .history li + li { border-top: 1px solid var(--line); }
 
 /* Share card */
