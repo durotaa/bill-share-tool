@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useConfirm } from './components/Confirm'
+import { Feedback } from './components/Feedback'
 import { Friends } from './components/Friends'
 import { History } from './components/History'
 import { PaymentForm } from './components/PaymentForm'
@@ -20,7 +21,7 @@ import type { AppState, Debt, Payment, Purchase } from './lib/types'
 
 const TABS = ['Settle up', 'History', 'Friends', 'Settings'] as const
 export type Tab = (typeof TABS)[number]
-type Open = { kind: 'purchase'; purchase?: Purchase } | { kind: 'payment'; payment: Payment } | { kind: 'share' } | null
+type Open = { kind: 'purchase'; purchase?: Purchase } | { kind: 'payment'; payment: Payment } | { kind: 'share' } | { kind: 'feedback' } | null
 
 const ICONS: Record<Tab, ReactNode> = {
   'Settle up': <path d="M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4" />,
@@ -251,6 +252,16 @@ export default function App() {
             setGuideFrom(null)
           }}
         />
+      )}
+
+      {open?.kind === 'feedback' && <Feedback onClose={() => setOpen(null)} />}
+
+      {(canSignIn || signedIn) && (
+        <button className="feedback" aria-label="Send feedback" title="Send feedback" onClick={() => setOpen({ kind: 'feedback' })}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 5h16v11h-8l-4.5 4v-4H4zM8 9h8M8 12h5" />
+          </svg>
+        </button>
       )}
 
       <div className="toast-area" role="status">

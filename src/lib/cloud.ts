@@ -66,3 +66,12 @@ export async function loadShared(token: string): Promise<SharedCard | null> {
   if (!response.ok) throw new Error('Could not load')
   return response.json()
 }
+
+export async function sendFeedback(message: string) {
+  const response = await call('/api/feedback', 'POST', { message }).catch(() => {
+    throw new Error('Could not connect. Check your internet and try again.')
+  })
+  if (response.ok) return
+  const answer = await response.json().catch(() => ({}))
+  throw new Error(answer.error ?? 'Your feedback was not sent. Try again shortly.')
+}

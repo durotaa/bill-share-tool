@@ -11,6 +11,7 @@ const session = await import('../api/session')
 const ledger = await import('../api/ledger')
 const links = await import('../api/links')
 const shared = await import('../api/shared')
+const feedback = await import('../api/feedback')
 
 const PASSWORD = 'jollof-and-suya'
 const ask = (method = 'GET', body?: unknown, cookie = '', ip = '1.1.1.1') =>
@@ -25,10 +26,11 @@ const signIn = async () =>
 beforeEach(async () => {
   vi.stubEnv('DATABASE_URL', 'postgres://test')
   vi.stubEnv('APP_PASSWORD', PASSWORD)
-  await pg.exec('drop table if exists login_attempts, ledger, share_links')
+  await pg.exec('drop table if exists login_attempts, ledger, share_links, feedback')
   await pg.exec(`create table ledger (id integer primary key check (id = 1), data jsonb not null, revision integer not null, updated_at timestamptz not null default now());
     create table login_attempts (visitor text primary key, failures integer not null, since timestamptz not null default now());
-    create table share_links (token text primary key, person_id text, slot integer unique check (slot between 1 and 5), created_at timestamptz not null default now())`)
+    create table share_links (token text primary key, person_id text, slot integer unique check (slot between 1 and 5), created_at timestamptz not null default now());
+    create table feedback (id integer generated always as identity primary key, message text not null, signed_in boolean not null, visitor text not null, created_at timestamptz not null default now())`)
 })
 
 test('off until both the database and a long enough password are set', async () => {
@@ -150,4 +152,24 @@ test('never more than five active links', async () => {
   const after = (await (await links.GET(ask('GET', undefined, cookie))).json()).links
   expect(after).toHaveLength(6)
   expect(after.filter((l: { active: boolean }) => l.active)).toHaveLength(5)
+})
+
+test('feedback is saved with or without signing in, with limits', async () => {
+  const send = async (message: unknown, cookie = '', ip?: string) =>
+    (await feedback.POST(ask('POST', { message }, cookie, ip))).status
+  for (const bad of ['', '   ', 5, undefined]) expect(await send(bad)).toBe(400)
+  expect(await send('x'.repeat(2001))).toBe(413)
+  expect(await send("  Love it'); drop table feedback; -- ₦  ")).toBe(200)
+  expect(await send('Signed in', await signIn())).toBe(200)
+  const { rows } = await pg.query('select message, signed_in, visitor from feedback order by id')
+  expect(rows).toMatchObject([
+    { message: "Love it'); drop table feedback; -- ₦", signed_in: false },
+    { message: 'Signed in', signed_in: true },
+  ])
+  expect(JSON.stringify(rows)).not.toContain('1.1.1.1')
+  for (let i = 0; i < 3; i++) expect(await send('More')).toBe(200)
+  expect(await send('Too many')).toBe(429)
+  expect(await send('Someone else', '', '2.2.2.2')).toBe(200)
+  vi.stubEnv('DATABASE_URL', '')
+  expect(await send('No database')).toBe(503)
 })

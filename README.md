@@ -40,3 +40,9 @@ Anyone with the link can see that card without the password, but can't change an
 disable links.
 
 The starting names are part of the public code (`src/lib/storage.ts`).
+
+## Feedback
+
+The button at the bottom right saves messages in the `feedback` table of the Neon database. To read them, open the Neon
+console and choose **Tables > feedback**, or run `select created_at, message from feedback order by created_at desc`.
+People can send feedback without signing in, up to 5 messages an hour each.

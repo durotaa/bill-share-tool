@@ -33,7 +33,7 @@ h2 { font-size: 1.25rem; line-height: 1.25; }
 h3 { font-size: 0.875rem; font-weight: 600; color: var(--muted); }
 ul { list-style: none; }
 
-.app { max-width: 60rem; margin: 0 auto; padding: 0 1rem 7.5rem; }
+.app { max-width: 60rem; margin: 0 auto; padding: 0 1rem 9rem; }
 
 /* Fonts would compete with the app's code on a slow connection, so the loading screen uses the device's own. */
 .loading, .loading * { font-family: system-ui, sans-serif; }
@@ -207,6 +207,12 @@ details[open] summary > :first-child::before { rotate: 135deg; }
 .detail { display: block; font-weight: 400; }
 a.button { color: inherit; text-decoration: none; }
 
+/* Feedback button, above the menu on phones */
+.feedback { position: fixed; z-index: 1; right: 1rem; bottom: calc(5.25rem + env(safe-area-inset-bottom)); display: grid; place-items: center; width: 3rem; height: 3rem; padding: 0; border-radius: 50%; color: var(--accent); box-shadow: 0 2px 12px rgb(10 14 40 / 0.25); }
+.feedback svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.sent { margin: 1rem 0 1.5rem; }
+textarea { resize: vertical; }
+
 /* Pull down to refresh, when opened from the home screen */
 .pull { position: fixed; z-index: 3; top: calc(env(safe-area-inset-top) - 3rem); left: 50%; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; background: var(--surface); color: var(--muted); box-shadow: 0 2px 12px rgb(10 14 40 / 0.35); opacity: 0; transform: translate(-50%, 0); pointer-events: none; }
 .pull svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
@@ -254,6 +260,6 @@ fieldset > .link { padding-left: 0; }
   main.wide { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
   main.wide > :only-child { grid-column: 1 / -1; }
   main.wide > :last-child:not(:only-child) { grid-column: 2; grid-row: 1 / span 2; }
-  .toast-area { bottom: 1.5rem; }
+  .toast-area, .feedback { bottom: 1.5rem; }
 }
 @media (prefers-reduced-motion: reduce) { .bar i, .ring, .toggle input, .toggle input::before { transition: none !important; } }

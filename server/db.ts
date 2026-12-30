@@ -28,6 +28,13 @@ export async function database() {
       slot integer unique check (slot between 1 and 5),
       created_at timestamptz not null default now()
     )`
+    await sql`create table if not exists feedback (
+      id integer generated always as identity primary key,
+      message text not null,
+      signed_in boolean not null,
+      visitor text not null,
+      created_at timestamptz not null default now()
+    )`
   })().catch((error) => {
     setup = undefined
     throw error
