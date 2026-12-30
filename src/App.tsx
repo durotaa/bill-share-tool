@@ -47,7 +47,7 @@ if (!tokenIn(location.pathname) && loadSaved('online').saved) store.open('online
 export default function App() {
   const { state, status, problem, ready, place } = useSyncExternalStore(store.subscribe, store.getSnapshot)
   const [canSignIn, setCanSignIn] = useState(false)
-  const [tab, setTab] = useState<Tab>('Settle up')
+  const [tab, setTab] = useState<Tab>(() => TABS.find((t) => t === history.state?.tab) ?? 'Settle up')
   const [open, setOpen] = useState<Open>(null)
   /** While the guide is open, the screen to go back to afterwards. */
   const [guideFrom, setGuideFrom] = useState<Tab | null>(null)
@@ -87,6 +87,9 @@ export default function App() {
       document.removeEventListener('visibilitychange', refresh)
     }
   }, [])
+
+  // Refreshing the page keeps the same screen open.
+  useEffect(() => history.replaceState({ tab }, ''), [tab])
 
   useEffect(() => {
     if (!toast) return

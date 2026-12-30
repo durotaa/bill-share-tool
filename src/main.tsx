@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
 import { ConfirmProvider } from './components/Confirm'
+import { PullToRefresh } from './components/PullToRefresh'
 import { SharedView } from './components/SharedView'
 import { tokenIn } from './lib/links'
 import '@fontsource-variable/bricolage-grotesque'
@@ -12,6 +13,7 @@ const token = tokenIn(location.pathname)
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
+    <PullToRefresh />
     {token ? (
       <SharedView token={token} />
     ) : (
