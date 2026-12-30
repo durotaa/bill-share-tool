@@ -15,6 +15,7 @@ export function today(): string {
 export const initialState = (): AppState => ({
   version: 1,
   currency: 'NGN',
+  mode: 'direct',
   friends: STARTING_PEOPLE.map((name) => ({ id: newId(), name, archived: false })),
   purchases: [],
   payments: [],
@@ -37,10 +38,12 @@ export function parseState(json: string): AppState {
   if (s?.version !== 1 || ![s.friends, s.purchases, s.payments].every(Array.isArray))
     throw new Error('This file is not a Bill Share backup.')
 
+  const mode = (v: unknown) => v === undefined || v === 'direct' || v === 'fewest'
   const ids = new Set(s.friends.map((f) => f?.id))
   const valid =
     Object.hasOwn(CURRENCIES, s.currency) &&
     (s.exactShares === undefined || typeof s.exactShares === 'boolean') &&
+    mode(s.mode) &&
     [s.friends, s.purchases, s.payments].every(unique) &&
     s.friends.every((f) => text(f.name) && typeof f.archived === 'boolean') &&
     s.purchases.every((p) => {
@@ -57,7 +60,8 @@ export function parseState(json: string): AppState {
       )
     }) &&
     s.payments.every(
-      (p) => date(p.date) && money(p.amount) && ids.has(p.fromId) && ids.has(p.toId) && p.fromId !== p.toId,
+      (p) =>
+        date(p.date) && money(p.amount) && mode(p.mode) && ids.has(p.fromId) && ids.has(p.toId) && p.fromId !== p.toId,
     )
   if (!valid) throw new Error('This backup is damaged, so it was not loaded.')
   return s

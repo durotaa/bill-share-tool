@@ -32,6 +32,15 @@ The first person to sign in moves the purchases logged in their browser online. 
 time, the changes are combined. Purchases and payments are confirmed
 before saving. A purchase can be edited later from History; a payment can't be changed once saved.
 
+## Settling up
+
+**Settings > How to settle up** has two choices, used for everyone and on shared links:
+
+- **Pay who you owe:** everyone pays the person who paid for them. New accounts start with this.
+- **Fewest transfers:** debts are combined into as few payments as possible. Accounts from before this setting use it.
+
+Switching keeps every balance. Payments already made still count.
+
 ## Shared links
 
 When signed in, **Share card** makes a link that always opens the latest settlement, for the whole group or one person.

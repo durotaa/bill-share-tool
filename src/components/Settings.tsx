@@ -1,5 +1,6 @@
 import { useState, type ChangeEvent } from 'react'
 import type { Commit } from '../App'
+import { modeOf } from '../lib/debts'
 import { initialState, parseState, today } from '../lib/storage'
 import type { LedgerStore } from '../lib/store'
 import type { AppState } from '../lib/types'
@@ -64,7 +65,10 @@ export function Settings({ state, commit, signedIn, canSignIn, store }: Props) {
       danger: true,
     })
     if (yes)
-      commit({ ...initialState(), currency: state.currency, exactShares: state.exactShares }, 'Everything cleared')
+      commit(
+        { ...initialState(), currency: state.currency, exactShares: state.exactShares, mode: modeOf(state) },
+        'Everything cleared',
+      )
   }
 
   return (

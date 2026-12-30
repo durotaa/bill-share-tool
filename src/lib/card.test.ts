@@ -26,7 +26,10 @@ test('group card shows transfers, reasons and balances', () => {
   const card = groupCard(state(example))
   expect(card.total).toBe('₦5,000')
   expect(card.sections.map((s) => s.heading)).toEqual(['Who pays whom', 'Why?', 'Balances'])
-  expect(brief(card.sections[0].rows)).toEqual(['Chi pays Ada ₦5,000'])
+  expect(brief(card.sections[0].rows)).toEqual([
+    'Chi pays Ada ₦5,000',
+    'Not listed, because what they owe and are owed cancels out: Ben. ',
+  ])
   expect(brief(card.sections[1].rows)).toContain('Snacks, paid by Chi −₦1,000')
   expect(brief(card.sections[2].rows)).toEqual(['Ada is owed ₦5,000', 'Ben settled', 'Chi owes ₦5,000'])
 })
@@ -91,4 +94,27 @@ test('settled group', () => {
 test('dropping settled lines never changes the total', () => {
   const lines = [5, -5, 3, 4, -7, 2, 6].map((amount, i) => ({ id: `${i}`, date: '2026-01-01', text: '', amount }))
   expect(sinceSettled(lines).map((l) => l.amount)).toEqual([2, 6])
+})
+
+test('paying directly: the group card lists every debt', () => {
+  const card = groupCard({ ...state(example), mode: 'direct' })
+  expect(card.total).toBe('₦8,000')
+  expect(brief(card.sections[0].rows)).toEqual(['Ben pays Ada ₦3,000', 'Chi pays Ada ₦2,000', 'Chi pays Ben ₦3,000'])
+  expect(brief(card.sections[2].rows)).toEqual(['Ada is owed ₦5,000', 'Ben pays and gets the same', 'Chi owes ₦5,000'])
+})
+
+test('paying directly: someone who pays and is paid sees both', () => {
+  const s: AppState = { ...state(example), mode: 'direct' }
+  const card = personCard(s, 'Ben')
+  expect(card).toMatchObject({ label: 'Ben, you owe', total: '₦3,000' })
+  expect(card.sections.map((x) => [x.heading, ...brief(x.rows)])).toEqual([
+    ['Please pay', 'Ada ₦3,000'],
+    ['Who pays you', 'Chi ₦3,000'],
+    ['Why?', 'You owe Ada ₦3,000', 'Dinner, paid by Ada ₦3,000'],
+  ])
+  expect(personText(s, 'Chi')).toContain('please pay:\nAda: ₦2,000\nBen: ₦3,000\n\nHow it adds up:\nYou owe Ada: ₦2,000\n')
+  expect(personCard(s, 'Ada')).toMatchObject({ label: 'Ada, you are owed', total: '₦5,000' })
+  const paid = [['Ben', 'Ada', 300000], ['Chi', 'Ada', 200000], ['Chi', 'Ben', 300000]] as const
+  const payments = paid.map(([from, to, amount], i): Payment => ({ ...pay(`x${i}`, '2026-01-04', from, to, amount), mode: 'direct' }))
+  expect(personCard({ ...s, payments }, 'Ben')).toEqual({ label: 'Ben, you are settled up', total: '₦0', sections: [] })
 })

@@ -1,7 +1,24 @@
 import { sumShares } from './money.js'
-import type { AppState, Debt, Minor, Payment, Purchase } from './types.js'
+import type { AppState, Debt, Minor, Mode, Payment, Purchase } from './types.js'
 
 type Ledger = Pick<AppState, 'friends' | 'purchases' | 'payments'>
+
+export const modeOf = (state: Pick<AppState, 'mode'>): Mode => state.mode ?? 'fewest'
+
+/** The payments people are asked to make, in the mode this account uses. */
+export const transfersFor = (state: AppState): Debt[] =>
+  modeOf(state) === 'direct' ? pairDebts(state) : simplify(netBalances(state))
+
+/** The debts shown as the reasons for those payments. */
+export const reasonsFor = (state: AppState): Debt[] =>
+  modeOf(state) === 'direct' ? pairDebts(state) : directDebts(state)
+
+/** People with debts who aren't asked to pay or be paid, because their debts cancel out. */
+export function leftOut(state: AppState): string[] {
+  const involved = (debts: Debt[]) => new Set(debts.flatMap((d) => [d.fromId, d.toId]))
+  const listed = involved(transfersFor(state))
+  return listed.size ? [...involved(reasonsFor(state))].filter((id) => !listed.has(id)) : []
+}
 
 /** Positive: the group owes them. Negative: they owe the group. */
 export function netBalances({ friends, purchases, payments }: Ledger): Map<string, Minor> {
@@ -92,6 +109,64 @@ export function directDebts({ friends, purchases, payments }: Ledger): Debt[] {
   // A simplified payment may go to someone the payer never owed directly, which
   // leaves debts running in a circle. Removing them changes nobody's balance.
   if (payments.length) cancelCircles(owes)
+
+  return ids.flatMap((fromId, a) =>
+    ids.flatMap((toId, b) => (owes[a][b] > 0 ? [{ fromId, toId, amount: owes[a][b] }] : [])),
+  )
+}
+
+/**
+ * What each person owes each other person, for paying directly. A payment made
+ * directly only changes the debt between those two people.
+ *
+ * A payment made with the fewest transfers may have covered debts to others, so
+ * anything beyond what the payer owed the receiver comes off the payer's other
+ * debts and the receiver's other credits. That way nobody is asked to pay twice.
+ */
+export function pairDebts({ friends, purchases, payments }: Ledger): Debt[] {
+  const ids = friends.map((f) => f.id)
+  const index = new Map(ids.map((id, i) => [id, i]))
+  const owes = ids.map(() => ids.map(() => 0))
+  const add = (a: number, b: number, amount: Minor) => {
+    if (a === b) return
+    owes[a][b] += amount
+    owes[b][a] -= amount
+  }
+  const net = (a: number) => owes[a].reduce((sum, x) => sum + x, 0)
+
+  // Ids start with the time of logging. Dates can't be used, as they can be set to any day,
+  // and a payment must not affect purchases logged after it.
+  const entries = [...purchases, ...payments].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  for (const entry of entries) {
+    if ('shares' in entry) {
+      for (const [id, share] of Object.entries(entry.shares)) add(index.get(id)!, index.get(entry.payerId)!, share)
+      continue
+    }
+    const from = index.get(entry.fromId)!
+    const to = index.get(entry.toId)!
+    if (entry.mode === 'direct') {
+      add(from, to, -entry.amount)
+      continue
+    }
+    const covered = Math.min(entry.amount, Math.max(0, owes[from][to]))
+    add(from, to, -covered)
+    let extra = entry.amount - covered
+    const move = (creditor: number, debtor: number) => {
+      if (creditor === to || debtor === from) return
+      const amount = Math.min(extra, owes[from][creditor], owes[debtor][to])
+      if (amount <= 0) return
+      add(from, creditor, -amount)
+      add(debtor, to, -amount)
+      add(debtor, creditor, amount) // Nothing to add when they are the same person.
+      extra -= amount
+    }
+    ids.forEach((_, i) => move(i, i)) // First, people who sit between the two.
+    ids.forEach((_, creditor) => ids.forEach((_, debtor) => move(creditor, debtor)))
+    add(from, to, -extra) // Paid more than was owed, so the receiver now owes it back.
+
+    // The app said everyone was settled at this point, so nothing older may come back.
+    if (ids.every((_, i) => net(i) === 0)) owes.forEach((row) => row.fill(0))
+  }
 
   return ids.flatMap((fromId, a) =>
     ids.flatMap((toId, b) => (owes[a][b] > 0 ? [{ fromId, toId, amount: owes[a][b] }] : [])),

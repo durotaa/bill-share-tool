@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { groupCard, personCard } from '../lib/card'
-import { netBalances, simplify } from '../lib/debts'
+import { transfersFor } from '../lib/debts'
 import { drawCard } from '../lib/drawCard'
 import { createLink } from '../lib/cloud'
 import { nameOf } from '../lib/friends'
@@ -21,7 +21,7 @@ interface Props {
 const COPIED = 'Copied. Paste it into your chat.'
 
 export function ShareCard({ state, signedIn, canSignIn, onClose }: Props) {
-  const payers = [...new Set(simplify(netBalances(state)).map((d) => d.fromId))]
+  const payers = [...new Set(transfersFor(state).map((d) => d.fromId))]
   const [chosen, setChosen] = useState('')
   const personId = payers.includes(chosen) ? chosen : '' // They may have settled while this was open.
   // Links read the online copy, so they need someone signed in.

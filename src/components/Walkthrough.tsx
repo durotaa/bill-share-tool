@@ -28,7 +28,7 @@ const STEPS: Step[] = [
   },
   {
     title: 'See who pays whom',
-    text: 'This is the fewest payments that clear everything. Open a line under Why? to see the purchases behind it.',
+    text: 'These payments clear everything. Under Why? you can see the purchases behind them.',
     tab: 'Settle up',
     target: '.transfers li',
     otherwise: { target: CURRENT_TAB, note: 'Payments appear here once someone owes money.' },

@@ -1,7 +1,7 @@
-import { directDebts, explainDebt, netBalances, simplify } from './debts.js'
+import { explainDebt, leftOut, modeOf, netBalances, reasonsFor, transfersFor } from './debts.js'
 import { nameOf } from './friends.js'
 import { formatMoney, sumShares } from './money.js'
-import type { AppState, Minor } from './types.js'
+import type { AppState, Debt, Minor } from './types.js'
 
 export interface CardRow {
   text: string
@@ -59,43 +59,64 @@ function toRows(lines: Line[], money: (n: Minor) => string, kind?: 'sub'): CardR
   return rows
 }
 
+/** Someone paying directly can have a zero balance and still need to pass money on. */
+export function balanceText(state: AppState, balance: Minor, id: string, transfers: Debt[]): string {
+  if (balance) return `${balance > 0 ? 'is owed' : 'owes'} ${formatMoney(Math.abs(balance), state.currency)}`
+  return transfers.some((d) => d.fromId === id || d.toId === id) ? 'pays and gets the same' : 'settled'
+}
+
+export function leftOutText(state: AppState): string {
+  const names = leftOut(state).map((id) => nameOf(state, id))
+  return names.length ? `Not listed, because what they owe and are owed cancels out: ${names.join(', ')}.` : ''
+}
+
+/** Each debt with the purchases and payments behind it. On a personal card, `me` is "you". */
+function debtRows(state: AppState, debts: Debt[], me?: string): CardRow[] {
+  const name = (id: string) => nameOf(state, id)
+  const money = (n: Minor) => formatMoney(n, state.currency)
+  const rows = debts.slice(0, MAX_DEBTS).flatMap((d): CardRow[] => {
+    const why = explainDebt(d, state)
+    const lines: Line[] = [
+      ...why.purchases.map(({ purchase: p, amount }) => ({
+        id: p.id, date: p.date, amount, text: `${p.description}, paid by ${p.payerId === me ? 'you' : name(p.payerId)}`,
+      })),
+      ...why.payments.map(({ payment: p, amount }) => ({
+        id: p.id, date: p.date, amount, text: `Payment from ${p.fromId === me ? 'you' : name(p.fromId)}`,
+      })),
+    ]
+    const reasons = toRows(sinceSettled(lines), money, 'sub')
+    if (why.offset) reasons.push({ text: 'Adjusted for payments between others', amount: money(why.offset), kind: 'sub' })
+    const text = `${d.fromId === me ? 'You owe' : `${name(d.fromId)} owes`} ${d.toId === me ? 'you' : name(d.toId)}`
+    return [{ text, amount: money(d.amount) }, ...reasons]
+  })
+  if (debts.length > MAX_DEBTS) rows.push({ text: `${debts.length - MAX_DEBTS} more in the app`, amount: '', kind: 'sub' })
+  return rows
+}
+
 export function groupCard(state: AppState): Card {
   const name = (id: string) => nameOf(state, id)
   const money = (n: Minor) => formatMoney(n, state.currency)
   const balances = netBalances(state)
-  const transfers = simplify(balances)
-  const direct = directDebts(state)
+  const transfers = transfersFor(state)
+  const direct = reasonsFor(state)
+  const missing = leftOutText(state)
   const sections: Card['sections'] = []
 
   if (transfers.length)
     sections.push({
       heading: 'Who pays whom',
-      rows: transfers.map((d) => ({
-        text: `${name(d.fromId)} pays ${name(d.toId)}`,
-        amount: money(d.amount),
-        kind: 'main',
-        people: [d.fromId, d.toId],
-      })),
+      rows: [
+        ...transfers.map((d): CardRow => ({
+          text: `${name(d.fromId)} pays ${name(d.toId)}`,
+          amount: money(d.amount),
+          kind: 'main',
+          people: [d.fromId, d.toId],
+        })),
+        ...(missing ? [{ text: missing, amount: '', kind: 'sub' as const }] : []),
+      ],
     })
 
-  if (transfers.length && direct.length) {
-    const rows = direct.slice(0, MAX_DEBTS).flatMap((d): CardRow[] => {
-      const why = explainDebt(d, state)
-      const lines: Line[] = [
-        ...why.purchases.map(({ purchase: p, amount }) => ({
-          id: p.id, date: p.date, amount, text: `${p.description}, paid by ${name(p.payerId)}`,
-        })),
-        ...why.payments.map(({ payment: p, amount }) => ({
-          id: p.id, date: p.date, amount, text: `Payment from ${name(p.fromId)}`,
-        })),
-      ]
-      const reasons = toRows(sinceSettled(lines), money, 'sub')
-      if (why.offset) reasons.push({ text: 'Adjusted for payments between others', amount: money(why.offset), kind: 'sub' })
-      return [{ text: `${name(d.fromId)} owes ${name(d.toId)}`, amount: money(d.amount) }, ...reasons]
-    })
-    if (direct.length > MAX_DEBTS) rows.push({ text: `${direct.length - MAX_DEBTS} more in the app`, amount: '', kind: 'sub' })
-    sections.push({ heading: 'Why?', rows })
-  }
+  if (transfers.length && direct.length) sections.push({ heading: 'Why?', rows: debtRows(state, direct) })
 
   sections.push({
     heading: 'Balances',
@@ -106,7 +127,7 @@ export function groupCard(state: AppState): Card {
         return {
           text: f.name,
           people: [f.id],
-          amount: b > 0 ? `is owed ${money(b)}` : b < 0 ? `owes ${money(-b)}` : 'settled',
+          amount: balanceText(state, b, f.id, transfers),
           tone: b > 0 ? 'credit' : b < 0 ? 'debit' : undefined,
         }
       }),
@@ -121,6 +142,7 @@ export function groupCard(state: AppState): Card {
 
 /** A card written to one person. Links stay open for a long time, so they may owe, be owed or be settled. */
 export function personCard(state: AppState, id: string): Card {
+  if (modeOf(state) === 'direct') return directCard(state, id)
   const money = (n: Minor) => formatMoney(n, state.currency)
   const name = (other: string) => nameOf(state, other)
   const balances = netBalances(state)
@@ -159,7 +181,7 @@ export function personCard(state: AppState, id: string): Card {
     sections: [
       {
         heading: pays ? 'Please pay' : 'Who pays you',
-        rows: simplify(balances)
+        rows: transfersFor(state)
           .filter((d) => (pays ? d.fromId : d.toId) === id)
           .map((d) => {
             const other = pays ? d.toId : d.fromId
@@ -173,6 +195,28 @@ export function personCard(state: AppState, id: string): Card {
           { text: pays ? 'You owe' : 'You are owed', amount: money(Math.abs(owed)), tone: pays ? 'debit' : 'credit' },
         ],
       },
+    ],
+  }
+}
+
+/** Paying directly, someone may need to pay one person and be paid by another, so both are listed. */
+function directCard(state: AppState, id: string): Card {
+  const money = (n: Minor) => formatMoney(n, state.currency)
+  const all = transfersFor(state)
+  const out = all.filter((d) => d.fromId === id)
+  const back = all.filter((d) => d.toId === id)
+  const main = out.length ? out : back // What the total and the reasons are about.
+  const name = nameOf(state, id)
+  if (!main.length) return { label: `${name}, you are settled up`, total: money(0), sections: [] }
+  const list = (debts: Debt[], other: 'fromId' | 'toId') =>
+    debts.map((d): CardRow => ({ text: nameOf(state, d[other]), amount: money(d.amount), kind: 'main', people: [d[other]] }))
+  return {
+    label: `${name}, you ${out.length ? 'owe' : 'are owed'}`,
+    total: money(main.reduce((sum, d) => sum + d.amount, 0)),
+    sections: [
+      ...(out.length ? [{ heading: 'Please pay', rows: list(out, 'toId') }] : []),
+      ...(back.length ? [{ heading: 'Who pays you', rows: list(back, 'fromId') }] : []),
+      { heading: 'Why?', rows: debtRows(state, main, id) },
     ],
   }
 }

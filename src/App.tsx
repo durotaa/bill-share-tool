@@ -11,7 +11,7 @@ import { ShareCard } from './components/ShareCard'
 import { ThemeToggle } from './components/ThemeToggle'
 import { Walkthrough } from './components/Walkthrough'
 import { getSession, remote, signOut } from './lib/cloud'
-import { netBalances, simplify } from './lib/debts'
+import { modeOf, transfersFor } from './lib/debts'
 import { nameOf } from './lib/friends'
 import { tokenIn } from './lib/links'
 import { formatMoney } from './lib/money'
@@ -140,7 +140,7 @@ export default function App() {
     if (yes) saveEntry((s) => ({ ...s, payments: [...s.payments, p] }), 'Payment saved')
   }
 
-  const settle = (debt: Debt) => setOpen({ kind: 'payment', payment: { id: newId(), date: today(), ...debt } })
+  const settle = (debt: Debt) => setOpen({ kind: 'payment', payment: { id: newId(), date: today(), mode: modeOf(state), ...debt } })
 
   if (!ready)
     return (
@@ -164,7 +164,7 @@ export default function App() {
       </div>
     )
 
-  const transfers = simplify(netBalances(state))
+  const transfers = transfersFor(state)
   const outstanding = transfers.reduce((sum, d) => sum + d.amount, 0)
   const logged = state.purchases.length > 0 || state.payments.length > 0
 

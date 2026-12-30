@@ -1,7 +1,7 @@
 import { json } from '../server/auth.js'
 import { database } from '../server/db.js'
 import { groupCard, personCard } from '../src/lib/card.js'
-import { netBalances } from '../src/lib/debts.js'
+import { transfersFor } from '../src/lib/debts.js'
 import { isToken, type SharedCard } from '../src/lib/links.js'
 import { parseState } from '../src/lib/storage.js'
 
@@ -23,7 +23,7 @@ export async function GET(request: Request) {
     if (personId && !state.friends.some((f) => f.id === personId)) return gone()
     const card = personId ? personCard(state, personId) : groupCard(state)
     // Once nobody owes anything, there is nothing more to show than that.
-    const settled = [...netBalances(state).values()].every((b) => !b)
+    const settled = !transfersFor(state).length
     const shared: SharedCard = {
       card: settled ? { ...card, sections: [] } : card,
       friends: state.friends.map(({ id }) => ({ id })),

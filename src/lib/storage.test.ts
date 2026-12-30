@@ -26,3 +26,11 @@ test('rejects files that are unrelated or would break the sums', () => {
   expect(load({ friends: [null] })).toThrow()
   expect(load({ payments: [{ id: 'y', date: '2026-01-01', amount: 5, fromId: a.id, toId: a.id }] })).toThrow()
 })
+
+test('new accounts pay directly; older data loads without being switched', () => {
+  const s = initialState()
+  expect(s.mode).toBe('direct')
+  const { mode: _, ...old } = s
+  expect(parseState(JSON.stringify(old))).toEqual(old)
+  expect(() => parseState(JSON.stringify({ ...s, mode: 'other' }))).toThrow()
+})

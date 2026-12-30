@@ -139,6 +139,26 @@ test('a link shows the latest settlement until it is disabled', async () => {
   for (const bad of ['', 'nope', "' or 1=1 --", 'a'.repeat(22)]) expect((await open(encodeURIComponent(bad))).status).toBe(404)
 })
 
+test('active links follow the settling mode, and earlier payments still count', async () => {
+  const cookie = await signIn()
+  const { mode: _, ...data } = initialState()
+  const [a, b, c] = data.friends.map((f) => f.id)
+  const buy = (id: string, payerId: string, shares: Record<string, number>) =>
+    ({ id, description: id, date: '2026-12-29', amount: 6000, payerId, split: 'custom', shares }) as const
+  const purchases = [buy('1', a, { [b]: 3000, [c]: 2000 }), buy('2', b, { [c]: 3000 })]
+  const payments = [{ id: '3', date: '2026-12-30', fromId: c, toId: a, amount: 4000 }]
+  const put = (body: unknown) => ledger.PUT(ask('PUT', body, cookie))
+  await put({ data: { ...data, purchases, payments }, revision: 0 })
+  const token = (await (await make(null, cookie)).json()).links[0].token
+  const pays = async () =>
+    (await (await open(token)).json()).card.sections[0].rows
+      .filter((r: { kind: string }) => r.kind === 'main')
+      .map((r: { text: string; amount: string }) => `${r.text} ${r.amount}`)
+  expect(await pays()).toEqual(['Tunde pays Chinedu ₦10'])
+  await put({ data: { ...data, mode: 'direct', purchases, payments }, revision: 1 })
+  expect(await pays()).toEqual(['Aisha pays Chinedu ₦10', 'Tunde pays Aisha ₦10'])
+})
+
 test('never more than five active links', async () => {
   const cookie = await signIn()
   const codes = await Promise.all(Array.from({ length: 8 }, async (_, i) => (await make(`p${i}`, cookie)).status))

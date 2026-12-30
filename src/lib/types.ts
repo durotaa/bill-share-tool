@@ -20,12 +20,17 @@ export interface Purchase {
   shares: Record<string, Minor>
 }
 
+/** direct: everyone pays whoever they owe. fewest: debts are combined into as few payments as possible. */
+export type Mode = 'direct' | 'fewest'
+
 export interface Payment {
   id: string
   date: string
   fromId: string
   toId: string
   amount: Minor
+  /** The mode in use when it was paid. Missing in older data, which means fewest. */
+  mode?: Mode
 }
 
 export interface AppState {
@@ -33,6 +38,8 @@ export interface AppState {
   currency: string
   /** When true, custom shares must add up to the total. Missing in older data, which means false. */
   exactShares?: boolean
+  /** How debts are settled. Missing in older data, which means fewest. */
+  mode?: Mode
   friends: Friend[]
   purchases: Purchase[]
   payments: Payment[]

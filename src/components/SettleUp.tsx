@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { directDebts, explainDebt, netBalances, simplify } from '../lib/debts'
+import { balanceText, leftOutText } from '../lib/card'
+import { explainDebt, modeOf, netBalances, reasonsFor, transfersFor } from '../lib/debts'
 import { nameOf } from '../lib/friends'
 import { formatMoney } from '../lib/money'
 import { summaryText } from '../lib/summary'
@@ -26,8 +27,10 @@ export function SettleUp({ state, onSettle, onShare }: Props) {
     )
 
   const balances = netBalances(state)
-  const transfers = simplify(balances)
-  const direct = directDebts(state)
+  const direct = modeOf(state) === 'direct'
+  const transfers = transfersFor(state)
+  const reasons = reasonsFor(state)
+  const missing = leftOutText(state)
   const text = summaryText(state)
   const largest = Math.max(1, ...[...balances.values()].map(Math.abs))
 
@@ -72,15 +75,18 @@ export function SettleUp({ state, onSettle, onShare }: Props) {
             ))}
           </ul>
         )}
+        {missing && <p className="muted">{missing}</p>}
       </section>
 
-      {direct.length > 0 && (
+      {reasons.length > 0 && (
         <section>
           <h2>Why?</h2>
           <p className="muted">
-            These are the debts from actual purchases. The payments above clear all of them with the fewest transfers.
+            {direct
+              ? 'Open a payment to see the purchases behind it.'
+              : 'These are the debts from actual purchases. The payments above clear all of them with the fewest transfers.'}
           </p>
-          {direct.map((d) => {
+          {reasons.map((d) => {
             const why = explainDebt(d, state)
             return (
               <details key={d.fromId + d.toId}>
@@ -116,6 +122,9 @@ export function SettleUp({ state, onSettle, onShare }: Props) {
 
       <section>
         <h2>Balances</h2>
+        {direct && transfers.length > 0 && (
+          <p className="muted">What each person is owed, minus what they owe.</p>
+        )}
         <ul className="rows">
           {state.friends
             .filter((f) => !f.archived || balances.get(f.id))
@@ -125,7 +134,7 @@ export function SettleUp({ state, onSettle, onShare }: Props) {
                 <li key={f.id} className="balance">
                   <span className="person"><Avatar state={state} id={f.id} />{f.name}</span>
                   <span className={b > 0 ? 'money credit' : b < 0 ? 'money debit' : 'muted'}>
-                    {b > 0 ? `is owed ${money(b)}` : b < 0 ? `owes ${money(-b)}` : 'settled'}
+                    {balanceText(state, b, f.id, transfers)}
                   </span>
                   <span className="bar" aria-hidden="true">
                     <i className={b < 0 ? 'owes' : 'owed'} style={{ width: `${(Math.abs(b) / largest) * 50}%` }} />

@@ -38,3 +38,11 @@ test('a friend removed while being used in a new purchase is kept', () => {
   expect(result.friends.some((f) => f.id === c)).toBe(true)
   expect(() => parseState(JSON.stringify(result))).not.toThrow()
 })
+
+test('the settling mode survives combining, whoever changed it', () => {
+  const { mode: _, ...old } = base // Saved before the setting existed.
+  const on: AppState = { ...old, mode: 'direct' }
+  expect(merge(old, on, having(old, buy('x'))).mode).toBe('direct')
+  expect(merge(old, having(old, buy('x')), on).mode).toBe('direct')
+  expect(merge(old, old, old)).toEqual(old)
+})

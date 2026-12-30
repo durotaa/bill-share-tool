@@ -1,12 +1,12 @@
 import { expect, test } from 'vitest'
-import { directDebts, explainDebt, netBalances, simplify } from './debts'
+import { directDebts, explainDebt, leftOut, netBalances, pairDebts, simplify, transfersFor } from './debts'
 import { splitEqually } from './money'
-import type { Payment, Purchase } from './types'
+import type { AppState, Mode, Payment, Purchase } from './types'
 
 const people = (...ids: string[]) => ids.map((id) => ({ id, name: id, archived: false }))
-let n = 0
+let n = 100 // Ids sort in the order things were logged.
 const buy = (payerId: string, amount: number, to: string[] | Record<string, number>): Purchase => ({
-  id: `p${n++}`,
+  id: `${n++}`,
   description: 'x',
   date: '2026-01-01',
   amount,
@@ -15,7 +15,7 @@ const buy = (payerId: string, amount: number, to: string[] | Record<string, numb
   shares: Array.isArray(to) ? splitEqually(amount, to) : to,
 })
 const pay = (fromId: string, toId: string, amount: number): Payment => ({
-  id: `y${n++}`,
+  id: `${n++}`,
   date: '2026-01-01',
   fromId,
   toId,
@@ -117,5 +117,69 @@ test('random ledgers: balances sum to zero and both views clear them', () => {
       expect(total).toBe(d.amount)
       if (!s.payments.length) expect(e.offset).toBe(0)
     }
+  }
+})
+
+const direct = (p: Payment): Payment => ({ ...p, mode: 'direct' })
+const brief = (debts: { fromId: string; toId: string; amount: number }[]) => debts.map((d) => `${d.fromId}>${d.toId} ${d.amount}`)
+
+test('the mode decides who pays whom, and older data keeps the fewest transfers', () => {
+  const s: AppState = { version: 1, currency: 'NGN', ...example }
+  expect(brief(transfersFor(s))).toEqual(['chi>ada 5000'])
+  expect(leftOut(s)).toEqual(['ben'])
+  expect(brief(transfersFor({ ...s, mode: 'direct' }))).toEqual(['ben>ada 3000', 'chi>ada 2000', 'chi>ben 3000'])
+  expect(leftOut({ ...s, mode: 'direct' })).toEqual([])
+})
+
+test('switching after a part payment: it counts towards debts through others', () => {
+  expect(brief(pairDebts({ ...example, payments: [pay('chi', 'ada', 4000)] }))).toEqual(['ben>ada 1000', 'chi>ben 1000'])
+  expect(pairDebts({ ...example, payments: [pay('chi', 'ada', 5000)] })).toEqual([])
+})
+
+test('a direct payment changes only the debt between those two people', () => {
+  const circle = [buy('b', 10, { a: 10 }), buy('c', 10, { b: 10 }), buy('a', 10, { c: 10 }), buy('a', 5, { d: 5 })]
+  const s = { friends: people('a', 'b', 'c', 'd'), purchases: circle, payments: [direct(pay('d', 'a', 5))] }
+  expect(brief(pairDebts(s))).toEqual(['a>b 10', 'b>c 10', 'c>a 10'])
+})
+
+test('after switching, nobody who has paid is asked to pay again', () => {
+  // The fewest transfers may pair people who never dealt with each other.
+  const purchases = [buy('b', 10, { a: 10 }), buy('d', 10, { c: 10 })]
+  const s = { friends: people('a', 'b', 'c', 'd'), purchases, payments: [pay('a', 'd', 10)] }
+  expect(brief(pairDebts(s))).toEqual(['c>b 10'])
+})
+
+test('an earlier payment does not touch purchases logged later', () => {
+  const s = { ...example, payments: [pay('chi', 'ada', 5000)] }
+  const later = [buy('ada', 1000, { ben: 1000 }), buy('ben', 800, { chi: 800 }), buy('ada', 500, { chi: 500 })]
+  expect(brief(pairDebts({ ...s, purchases: [...s.purchases, ...later] }))).toEqual(['ben>ada 1000', 'chi>ada 500', 'chi>ben 800'])
+})
+
+test('random switching: every mode clears the same balances, and settling in either finishes', () => {
+  for (let seed = 0; seed < 300; seed++) {
+    let s: AppState = { version: 1, currency: 'NGN', ...randomLedger(seed, 2 + (seed % 7)) }
+    s = { ...s, payments: s.payments.map((p, i) => (i % 2 ? direct(p) : p)) }
+    for (let turn = 0; ; turn++) {
+      expect(turn).toBeLessThan(80)
+      const net = netBalances(s)
+      const debts = pairDebts(s)
+      for (const d of debts) {
+        expect(d.amount).toBeGreaterThan(0)
+        net.set(d.fromId, net.get(d.fromId)! + d.amount)
+        net.set(d.toId, net.get(d.toId)! - d.amount)
+        const e = explainDebt(d, s)
+        expect([...e.purchases, ...e.payments].reduce((sum, i) => sum + i.amount, e.offset)).toBe(d.amount)
+      }
+      expect([...net.values()].every((v) => v === 0)).toBe(true)
+      const mode: Mode = (seed + turn) % 3 ? 'direct' : 'fewest'
+      const [next] = transfersFor({ ...s, mode })
+      if (!next) {
+        if (mode === 'direct') break
+        continue
+      }
+      const amount = turn < 4 ? Math.ceil(next.amount / 2) : next.amount
+      s = { ...s, payments: [...s.payments, { ...pay(next.fromId, next.toId, amount), mode }] }
+    }
+    expect(simplify(netBalances(s))).toEqual([])
   }
 })
