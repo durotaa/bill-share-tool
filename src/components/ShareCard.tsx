@@ -18,6 +18,8 @@ interface Props {
   onClose: () => void
 }
 
+const COPIED = 'Copied. Paste it into your chat.'
+
 export function ShareCard({ state, signedIn, canSignIn, onClose }: Props) {
   const payers = [...new Set(simplify(netBalances(state)).map((d) => d.fromId))]
   const [chosen, setChosen] = useState('')
@@ -77,7 +79,7 @@ export function ShareCard({ state, signedIn, canSignIn, onClose }: Props) {
     try {
       if (asPicture) await navigator.clipboard.write([new ClipboardItem({ 'image/png': image!.file })])
       else await navigator.clipboard.writeText(asLink ? address! : text)
-      setMessage('Copied. Paste it into your chat.')
+      setMessage(COPIED)
     } catch {
       setMessage(
         asPicture ? 'Copying did not work. Download the picture instead.' : `Copying did not work. Select the ${format} above and copy it.`,
@@ -121,7 +123,18 @@ export function ShareCard({ state, signedIn, canSignIn, onClose }: Props) {
           <div className="link-box">
             {address ? (
               <>
-                <p className="address">{address}</p>
+                <div className="address">
+                  <span>{address}</span>
+                  <button aria-label="Copy link" title="Copy link" onClick={copy}>
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      {message === COPIED ? (
+                        <path d="m5 12.5 4.5 4.5L19 7.5" />
+                      ) : (
+                        <path d="M9 9h11v11H9zM5 15H4V4h11v1" />
+                      )}
+                    </svg>
+                  </button>
+                </div>
                 <p className="muted">
                   It always opens the latest settlement. Anyone with this link can see it, without the password. You can
                   disable it in Settings.

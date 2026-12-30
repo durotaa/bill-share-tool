@@ -45,7 +45,7 @@ export function SettleUp({ state, onSettle, onShare }: Props) {
       <section>
         <h2>{transfers.length ? 'Who should pay whom' : 'Everyone is settled up'}</h2>
         <div className="buttons">
-          <button className="primary" onClick={onShare}>Share card</button>
+          <button className="primary share-button" onClick={onShare}>Share card</button>
           <button onClick={copy}>{copied?.ok && copied.text === text ? 'Copied' : 'Copy summary'}</button>
         </div>
         {copied && !copied.ok && (

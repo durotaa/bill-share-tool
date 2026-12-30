@@ -8,6 +8,7 @@ import { Settings } from './components/Settings'
 import { SettleUp } from './components/SettleUp'
 import { ShareCard } from './components/ShareCard'
 import { ThemeToggle } from './components/ThemeToggle'
+import { Walkthrough } from './components/Walkthrough'
 import { getSession, remote, signOut } from './lib/cloud'
 import { netBalances, simplify } from './lib/debts'
 import { nameOf } from './lib/friends'
@@ -18,7 +19,7 @@ import { LedgerStore, type Status } from './lib/store'
 import type { AppState, Debt, Payment, Purchase } from './lib/types'
 
 const TABS = ['Settle up', 'History', 'Friends', 'Settings'] as const
-type Tab = (typeof TABS)[number]
+export type Tab = (typeof TABS)[number]
 type Open = { kind: 'purchase'; purchase?: Purchase } | { kind: 'payment'; payment: Payment } | { kind: 'share' } | null
 
 const ICONS: Record<Tab, ReactNode> = {
@@ -48,6 +49,8 @@ export default function App() {
   const [canSignIn, setCanSignIn] = useState(false)
   const [tab, setTab] = useState<Tab>('Settle up')
   const [open, setOpen] = useState<Open>(null)
+  /** While the guide is open, the screen to go back to afterwards. */
+  const [guideFrom, setGuideFrom] = useState<Tab | null>(null)
   /** With `previous` the message offers Undo; without it, a card to share. */
   const [toast, setToast] = useState<{ notice: string; previous?: AppState; after: AppState } | null>(null)
   const signedIn = place === 'online'
@@ -172,6 +175,19 @@ export default function App() {
                 {signedIn ? SYNC_LABEL[status] : 'Sign in'}
               </button>
             )}
+            <button
+              className="icon"
+              aria-label="How it works"
+              title="How it works"
+              onClick={() => {
+                setGuideFrom(tab)
+                setTab('Friends') // Where the guide starts.
+              }}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M8.5 9a3.5 3.5 0 1 1 5.2 3c-1.1.7-1.7 1.3-1.7 2.6M12 18.5v.1" />
+              </svg>
+            </button>
             <ThemeToggle />
           </div>
         </div>
@@ -223,6 +239,16 @@ export default function App() {
         <PaymentForm state={state} payment={open.payment} onClose={() => setOpen(null)} onSave={savePayment} />
       )}
       {open?.kind === 'share' && <ShareCard state={state} signedIn={signedIn} canSignIn={canSignIn} onClose={() => setOpen(null)} />}
+
+      {guideFrom && (
+        <Walkthrough
+          onTab={setTab}
+          onClose={() => {
+            setTab(guideFrom)
+            setGuideFrom(null)
+          }}
+        />
+      )}
 
       <div className="toast-area" role="status">
         {/* Hidden if the data has changed since, so Undo can't wipe newer changes. */}
