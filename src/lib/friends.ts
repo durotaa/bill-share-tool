@@ -1,5 +1,5 @@
-import { newId } from './storage'
-import type { AppState } from './types'
+import { newId } from './storage.js'
+import type { AppState } from './types.js'
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 

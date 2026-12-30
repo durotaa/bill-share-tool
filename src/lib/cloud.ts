@@ -1,3 +1,4 @@
+import type { SharedCard, ShareLink } from './links'
 import { SessionEnded, type Remote } from './store'
 
 async function call(path: string, method = 'GET', body?: unknown): Promise<Response> {
@@ -42,4 +43,26 @@ export async function signIn(password: string): Promise<string | null> {
 export async function signOut() {
   const response = await call('/api/session', 'DELETE')
   if (!response.ok) throw new Error('Could not sign out')
+}
+
+async function linkCall(method: string, body?: unknown, query = ''): Promise<ShareLink[]> {
+  const response = await call(`/api/links${query}`, method, body).catch(() => {
+    throw new Error('Could not connect. Check your internet and try again.')
+  })
+  const answer = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(answer.error ?? 'That did not work. Try again shortly.')
+  return answer.links
+}
+
+export const loadLinks = () => linkCall('GET')
+export const createLink = (personId: string | null) => linkCall('POST', { personId })
+export const setLinkActive = (token: string, active: boolean) => linkCall('PATCH', { token, active })
+export const deleteLink = (token: string) => linkCall('DELETE', undefined, `?token=${encodeURIComponent(token)}`)
+
+/** What a link shows right now, or null if it no longer works. */
+export async function loadShared(token: string): Promise<SharedCard | null> {
+  const response = await call(`/api/shared?token=${encodeURIComponent(token)}`)
+  if (response.status === 404) return null
+  if (!response.ok) throw new Error('Could not load')
+  return response.json()
 }

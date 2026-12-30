@@ -1,5 +1,3 @@
-import type { Friend } from './types'
-
 const INK = '#1a1f45'
 const dot = (x: number, y: number, r: number, fill = INK) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}"/>`
 const oval = (x: number, y: number, rx: number, ry: number, fill: string, turn = 0) =>
@@ -69,13 +67,13 @@ export interface Animal {
 
 const hash = (text: string) => [...text].reduce((h, c) => Math.imul(h ^ c.codePointAt(0)!, 16777619) >>> 0, 2166136261)
 
-const cache = new WeakMap<Friend[], Map<string, Animal>>()
+const cache = new WeakMap<{ id: string }[], Map<string, Animal>>()
 
 /**
  * Picks an animal and colour from each friend's id, so the choice looks random but is the same on
  * every device. Nobody shares an animal until all of them are taken.
  */
-export function animalsFor(friends: Friend[]): Map<string, Animal> {
+export function animalsFor(friends: { id: string }[]): Map<string, Animal> {
   const known = cache.get(friends)
   if (known) return known
   const uses = ANIMALS.map(() => 0)

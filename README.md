@@ -32,4 +32,11 @@ The first person to sign in moves the purchases logged in their browser online. 
 time, the changes are combined. Purchases and payments are confirmed
 before saving. A purchase can be edited later from History; a payment can't be changed once saved.
 
+## Shared links
+
+When signed in, **Share card** makes a link that always opens the latest settlement, for the whole group or one person.
+Anyone with the link can see that card without the password, but can't change anything. Settings lists every link. Up to
+5 can be active; a link can be disabled, enabled again, or deleted once disabled. Changing the password does not
+disable links.
+
 The starting names are part of the public code (`src/lib/storage.ts`).

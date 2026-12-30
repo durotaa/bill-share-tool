@@ -21,6 +21,13 @@ export async function database() {
       failures integer not null,
       since timestamptz not null default now()
     )`
+    // An active link holds one of five slots, so there can never be more than five. Disabled links hold none.
+    await sql`create table if not exists share_links (
+      token text primary key,
+      person_id text,
+      slot integer unique check (slot between 1 and 5),
+      created_at timestamptz not null default now()
+    )`
   })().catch((error) => {
     setup = undefined
     throw error

@@ -11,6 +11,7 @@ import { ThemeToggle } from './components/ThemeToggle'
 import { getSession, remote, signOut } from './lib/cloud'
 import { netBalances, simplify } from './lib/debts'
 import { nameOf } from './lib/friends'
+import { tokenIn } from './lib/links'
 import { formatMoney } from './lib/money'
 import { loadSaved, newId, today } from './lib/storage'
 import { LedgerStore, type Status } from './lib/store'
@@ -39,7 +40,8 @@ export type Commit = (next: AppState | ((latest: AppState) => AppState), notice?
 
 const store = new LedgerStore(remote)
 // Show the last online copy straight away, so the app also opens without a connection.
-if (loadSaved('online').saved) store.open('online')
+// Not on a shared link, which only shows its own card.
+if (!tokenIn(location.pathname) && loadSaved('online').saved) store.open('online')
 
 export default function App() {
   const { state, status, problem, ready, place } = useSyncExternalStore(store.subscribe, store.getSnapshot)
@@ -220,7 +222,7 @@ export default function App() {
       {open?.kind === 'payment' && (
         <PaymentForm state={state} payment={open.payment} onClose={() => setOpen(null)} onSave={savePayment} />
       )}
-      {open?.kind === 'share' && <ShareCard state={state} onClose={() => setOpen(null)} />}
+      {open?.kind === 'share' && <ShareCard state={state} signedIn={signedIn} canSignIn={canSignIn} onClose={() => setOpen(null)} />}
 
       <div className="toast-area" role="status">
         {/* Hidden if the data has changed since, so Undo can't wipe newer changes. */}

@@ -9,6 +9,8 @@ vi.mock('@neondatabase/serverless', () => ({
 }))
 const session = await import('../api/session')
 const ledger = await import('../api/ledger')
+const links = await import('../api/links')
+const shared = await import('../api/shared')
 
 const PASSWORD = 'jollof-and-suya'
 const ask = (method = 'GET', body?: unknown, cookie = '', ip = '1.1.1.1') =>
@@ -23,9 +25,10 @@ const signIn = async () =>
 beforeEach(async () => {
   vi.stubEnv('DATABASE_URL', 'postgres://test')
   vi.stubEnv('APP_PASSWORD', PASSWORD)
-  await pg.exec('drop table if exists login_attempts, ledger')
+  await pg.exec('drop table if exists login_attempts, ledger, share_links')
   await pg.exec(`create table ledger (id integer primary key check (id = 1), data jsonb not null, revision integer not null, updated_at timestamptz not null default now());
-    create table login_attempts (visitor text primary key, failures integer not null, since timestamptz not null default now())`)
+    create table login_attempts (visitor text primary key, failures integer not null, since timestamptz not null default now());
+    create table share_links (token text primary key, person_id text, slot integer unique check (slot between 1 and 5), created_at timestamptz not null default now())`)
 })
 
 test('off until both the database and a long enough password are set', async () => {
@@ -84,4 +87,67 @@ test('saves, refuses outdated saves and rejects bad data', async () => {
   const { ledger: row } = await (await ledger.GET(ask('GET', undefined, cookie))).json()
   expect(row.revision).toBe(2)
   expect(row.data.currency).toBe('USD')
+})
+
+const open = (token: string) => shared.GET(new Request(`https://x.test/api/shared?token=${token}`))
+const remove = (token: string, cookie: string) =>
+  links.DELETE(new Request(`https://x.test/api/links?token=${token}`, { method: 'DELETE', headers: { cookie } }))
+const make = async (personId: string | null, cookie: string) => links.POST(ask('POST', { personId }, cookie))
+const turn = (token: string, active: boolean, cookie: string) => links.PATCH(ask('PATCH', { token, active }, cookie))
+
+test('links can only be managed after signing in', async () => {
+  expect((await links.GET(ask())).status).toBe(401)
+  expect((await make(null, '')).status).toBe(401)
+  expect((await turn('a'.repeat(22), true, '')).status).toBe(401)
+  expect((await remove('a'.repeat(22), '')).status).toBe(401)
+})
+
+test('a link shows the latest settlement until it is disabled', async () => {
+  const cookie = await signIn()
+  const data = initialState()
+  const [a, b, c] = data.friends.map((f) => f.id)
+  const buy = (id: string, amount: number) =>
+    ({ id, description: 'Secret stew', date: '2026-12-29', amount, payerId: a, split: 'custom', shares: { [b]: amount } }) as const
+  const put = (body: unknown) => ledger.PUT(ask('PUT', body, cookie))
+  await put({ data: { ...data, purchases: [buy('p1', 1000)] }, revision: 0 })
+  const token = (await (await make(null, cookie)).json()).links[0].token
+  const personal = (await (await make(c, cookie)).json()).links.find((l: { personId: string }) => l.personId === c).token
+  expect((await (await open(token)).json()).card.total).toBe('₦10')
+  await put({ data: { ...data, purchases: [buy('p1', 1000), buy('p2', 2500)] }, revision: 1 })
+  const body = await (await open(token)).json()
+  expect(body.card.total).toBe('₦35')
+  expect(Object.keys(body)).toEqual(['card', 'friends'])
+  // A personal link doesn't reveal what others owe.
+  expect(await (await open(personal)).text()).not.toContain('Secret stew')
+
+  const paid = { id: 'x', date: '2026-12-30', fromId: b, toId: a, amount: 3500 }
+  await put({ data: { ...data, purchases: [buy('p1', 1000), buy('p2', 2500)], payments: [paid] }, revision: 2 })
+  expect((await (await open(token)).json()).card).toEqual({ label: 'Everyone is settled up', total: '₦0', sections: [] })
+
+  await remove(token, cookie) // Ignored while the link is active.
+  expect((await open(token)).status).toBe(200)
+  await turn(token, false, cookie)
+  expect((await open(token)).status).toBe(404)
+  await turn(token, true, cookie)
+  expect((await open(token)).status).toBe(200)
+  await turn(token, false, cookie)
+  const left = (await (await remove(token, cookie)).json()).links
+  expect(left.map((l: { token: string }) => l.token)).toEqual([personal])
+  expect((await turn(token, true, cookie)).status).toBe(404)
+  for (const bad of ['', 'nope', "' or 1=1 --", 'a'.repeat(22)]) expect((await open(encodeURIComponent(bad))).status).toBe(404)
+})
+
+test('never more than five active links', async () => {
+  const cookie = await signIn()
+  const codes = await Promise.all(Array.from({ length: 8 }, async (_, i) => (await make(`p${i}`, cookie)).status))
+  expect(codes.filter((c) => c === 200)).toHaveLength(5)
+  expect(codes.filter((c) => c === 409)).toHaveLength(3)
+  const all = (await (await links.GET(ask('GET', undefined, cookie))).json()).links
+  expect((await make(all[0].personId, cookie)).status).toBe(200) // Already has one, so it is reused.
+  await turn(all[0].token, false, cookie)
+  expect((await make('another', cookie)).status).toBe(200)
+  expect((await turn(all[0].token, true, cookie)).status).toBe(409)
+  const after = (await (await links.GET(ask('GET', undefined, cookie))).json()).links
+  expect(after).toHaveLength(6)
+  expect(after.filter((l: { active: boolean }) => l.active)).toHaveLength(5)
 })

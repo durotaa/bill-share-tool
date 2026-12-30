@@ -6,6 +6,7 @@ import type { AppState } from '../lib/types'
 import { Account } from './Account'
 import { useConfirm } from './Confirm'
 import { Preferences } from './Preferences'
+import { SharedLinks } from './SharedLinks'
 
 interface Props {
   state: AppState
@@ -70,6 +71,7 @@ export function Settings({ state, commit, signedIn, canSignIn, store }: Props) {
     <>
       {(canSignIn || signedIn) && <Account signedIn={signedIn} store={store} />}
       <Preferences state={state} commit={commit} signedIn={signedIn} />
+      {signedIn && <SharedLinks state={state} />}
       <section>
         <h2>Backup</h2>
         <p className="muted">

@@ -1,5 +1,5 @@
-import { sumShares } from './money'
-import type { AppState, Debt, Minor, Payment, Purchase } from './types'
+import { sumShares } from './money.js'
+import type { AppState, Debt, Minor, Payment, Purchase } from './types.js'
 
 type Ledger = Pick<AppState, 'friends' | 'purchases' | 'payments'>
 

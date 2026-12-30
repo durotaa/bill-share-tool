@@ -71,6 +71,17 @@ test('message to one person', () => {
   )
 })
 
+test('a card for someone who is owed, or settled', () => {
+  const owed = personCard(state(example), 'Ada')
+  expect(owed.label).toBe('Ada, you are owed')
+  expect(owed.total).toBe('₦5,000')
+  expect(owed.sections[0].heading).toBe('Who pays you')
+  expect(brief(owed.sections[0].rows)).toEqual(['Chi ₦5,000'])
+  expect(owed.sections[1].rows.at(-1)).toMatchObject({ text: 'You are owed', amount: '₦5,000', tone: 'credit' })
+  const settled = personCard(state(example), 'Ben')
+  expect(settled).toEqual({ label: 'Ben, you are settled up', total: '₦0', sections: [] })
+})
+
 test('settled group', () => {
   const card = groupCard(state(example, [pay('x', '2026-01-04', 'Chi', 'Ada', 500000)]))
   expect(card.label).toBe('Everyone is settled up')

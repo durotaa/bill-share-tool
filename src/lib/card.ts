@@ -1,7 +1,7 @@
-import { directDebts, explainDebt, netBalances, simplify } from './debts'
-import { nameOf } from './friends'
-import { formatMoney, sumShares } from './money'
-import type { AppState, Minor } from './types'
+import { directDebts, explainDebt, netBalances, simplify } from './debts.js'
+import { nameOf } from './friends.js'
+import { formatMoney, sumShares } from './money.js'
+import type { AppState, Minor } from './types.js'
 
 export interface CardRow {
   text: string
@@ -119,13 +119,16 @@ export function groupCard(state: AppState): Card {
   }
 }
 
-/** A card for one person who needs to pay, written to them. */
+/** A card written to one person. Links stay open for a long time, so they may owe, be owed or be settled. */
 export function personCard(state: AppState, id: string): Card {
   const money = (n: Minor) => formatMoney(n, state.currency)
   const name = (other: string) => nameOf(state, other)
-  const owed = -(netBalances(state).get(id) ?? 0)
+  const balances = netBalances(state)
+  const owed = -(balances.get(id) ?? 0)
+  if (!owed) return { label: `${name(id)}, you are settled up`, total: money(0), sections: [] }
+  const pays = owed > 0
 
-  // Positive lines add to what they owe; negative lines reduce it.
+  // Positive lines add to the total at the top; negative lines reduce it.
   const lines: Line[] = [
     ...state.purchases.flatMap((p): Line[] => {
       const share = p.shares[id] ?? 0
@@ -146,21 +149,29 @@ export function personCard(state: AppState, id: string): Card {
       if (p.toId === id) return [{ id: p.id, date: p.date, text: `${name(p.fromId)} paid you`, amount: p.amount }]
       return []
     }),
-  ].filter((l) => l.amount !== 0)
+  ]
+    .filter((l) => l.amount !== 0)
+    .map((l) => (pays ? l : { ...l, amount: -l.amount }))
 
   return {
-    label: `${name(id)}, you owe`,
-    total: money(owed),
+    label: `${name(id)}, you ${pays ? 'owe' : 'are owed'}`,
+    total: money(Math.abs(owed)),
     sections: [
       {
-        heading: 'Please pay',
-        rows: simplify(netBalances(state))
-          .filter((d) => d.fromId === id)
-          .map((d) => ({ text: name(d.toId), amount: money(d.amount), kind: 'main', people: [d.toId] })),
+        heading: pays ? 'Please pay' : 'Who pays you',
+        rows: simplify(balances)
+          .filter((d) => (pays ? d.fromId : d.toId) === id)
+          .map((d) => {
+            const other = pays ? d.toId : d.fromId
+            return { text: name(other), amount: money(d.amount), kind: 'main', people: [other] }
+          }),
       },
       {
         heading: 'Why?',
-        rows: [...toRows(sinceSettled(lines), money), { text: 'You owe', amount: money(owed), tone: 'debit' }],
+        rows: [
+          ...toRows(sinceSettled(lines), money),
+          { text: pays ? 'You owe' : 'You are owed', amount: money(Math.abs(owed)), tone: pays ? 'debit' : 'credit' },
+        ],
       },
     ],
   }
