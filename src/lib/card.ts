@@ -1,4 +1,4 @@
-import { explainDebt, leftOut, modeOf, netBalances, reasonsFor, transfersFor } from './debts.js'
+import { explainDebt, leftOut, modeOf, netBalances, reasonsFor, settledByPayment, transfersFor } from './debts.js'
 import { nameOf } from './friends.js'
 import { formatMoney, sumShares } from './money.js'
 import type { AppState, Debt, Minor } from './types.js'
@@ -65,9 +65,17 @@ export function balanceText(state: AppState, balance: Minor, id: string, transfe
   return transfers.some((d) => d.fromId === id || d.toId === id) ? 'pays and gets the same' : 'settled'
 }
 
-export function leftOutText(state: AppState): string {
-  const names = leftOut(state).map((id) => nameOf(state, id))
-  return names.length ? `Not listed, because what they owe and are owed cancels out: ${names.join(', ')}.` : ''
+/** Why people with debts aren't in the list of payments: they have settled, or it cancels out. */
+export function leftOutNotes(state: AppState): string[] {
+  const ids = leftOut(state)
+  const note = (text: string, paid: boolean) => {
+    const names = ids.filter((id) => settledByPayment(state, id) === paid).map((id) => nameOf(state, id))
+    return names.length ? [`${text}: ${names.join(', ')}.`] : []
+  }
+  return [
+    ...note('Already settled by payment', true),
+    ...note('Not listed, because what they owe and are owed cancels out', false),
+  ]
 }
 
 /** Each debt with the purchases and payments behind it. On a personal card, `me` is "you". */
@@ -99,7 +107,6 @@ export function groupCard(state: AppState): Card {
   const balances = netBalances(state)
   const transfers = transfersFor(state)
   const direct = reasonsFor(state)
-  const missing = leftOutText(state)
   const sections: Card['sections'] = []
 
   if (transfers.length)
@@ -112,7 +119,7 @@ export function groupCard(state: AppState): Card {
           kind: 'main',
           people: [d.fromId, d.toId],
         })),
-        ...(missing ? [{ text: missing, amount: '', kind: 'sub' as const }] : []),
+        ...leftOutNotes(state).map((text): CardRow => ({ text, amount: '', kind: 'sub' })),
       ],
     })
 

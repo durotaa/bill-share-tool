@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { groupCard, personCard, sinceSettled } from './card'
+import { groupCard, leftOutNotes, personCard, sinceSettled } from './card'
 import { splitEqually } from './money'
 import { personText } from './summary'
 import type { AppState, Payment, Purchase } from './types'
@@ -117,4 +117,19 @@ test('paying directly: someone who pays and is paid sees both', () => {
   const paid = [['Ben', 'Ada', 300000], ['Chi', 'Ada', 200000], ['Chi', 'Ben', 300000]] as const
   const payments = paid.map(([from, to, amount], i): Payment => ({ ...pay(`x${i}`, '2026-01-04', from, to, amount), mode: 'direct' }))
   expect(personCard({ ...s, payments }, 'Ben')).toEqual({ label: 'Ben, you are settled up', total: '₦0', sections: [] })
+})
+
+test('someone who has paid is told apart from someone whose debts cancel out', () => {
+  // Ids sort in the order things were logged.
+  const start = [buy('1', '2026-01-01', 'Ada', 900000, ['Ada', 'Ben', 'Chi']), buy('2', '2026-01-02', 'Ben', 300000, ['Chi'])]
+  const cancels = 'Not listed, because what they owe and are owed cancels out: Ben.'
+  expect(leftOutNotes(state(start))).toEqual([cancels])
+  const more = [...start, buy('3', '2026-01-03', 'Ada', 100000, ['Ben'])]
+  expect(leftOutNotes(state(more))).toEqual([])
+  const paid = [pay('4', '2026-01-04', 'Ben', 'Ada', 100000)]
+  expect(leftOutNotes(state(more, paid))).toEqual(['Already settled by payment: Ben.'])
+  // New purchases that cancel out afterwards are the reason again. Buying only for themselves changes nothing.
+  expect(leftOutNotes(state([...more, buy('5', '2026-01-05', 'Ben', 5000, ['Ben'])], paid))).toEqual(['Already settled by payment: Ben.'])
+  const later = [buy('5', '2026-01-05', 'Ada', 5000, ['Ben']), buy('6', '2026-01-06', 'Ben', 5000, ['Chi'])]
+  expect(leftOutNotes(state([...more, ...later], paid))).toEqual([cancels])
 })

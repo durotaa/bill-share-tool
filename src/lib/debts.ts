@@ -20,6 +20,16 @@ export function leftOut(state: AppState): string[] {
   return listed.size ? [...involved(reasonsFor(state))].filter((id) => !listed.has(id)) : []
 }
 
+/** Whether the last thing to change someone's balance was a payment, rather than a purchase. */
+export function settledByPayment({ friends, purchases, payments }: Ledger, id: string): boolean {
+  const changes = (ledger: Partial<Ledger>) =>
+    netBalances({ friends, purchases: [], payments: [], ...ledger }).get(id) !== 0
+  // Ids start with the time of logging, so the highest is the latest.
+  const latest = (rows: { id: string }[]) => rows.reduce((max, r) => (r.id > max ? r.id : max), '')
+  const paid = latest(payments.filter((p) => changes({ payments: [p] })))
+  return paid > latest(purchases.filter((p) => changes({ purchases: [p] })))
+}
+
 /** Positive: the group owes them. Negative: they owe the group. */
 export function netBalances({ friends, purchases, payments }: Ledger): Map<string, Minor> {
   const net = new Map(friends.map((f) => [f.id, 0]))

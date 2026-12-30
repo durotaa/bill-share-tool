@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { balanceText, leftOutText } from '../lib/card'
+import { balanceText, leftOutNotes } from '../lib/card'
 import { explainDebt, modeOf, netBalances, reasonsFor, transfersFor } from '../lib/debts'
 import { nameOf } from '../lib/friends'
 import { formatMoney } from '../lib/money'
@@ -30,7 +30,6 @@ export function SettleUp({ state, onSettle, onShare }: Props) {
   const direct = modeOf(state) === 'direct'
   const transfers = transfersFor(state)
   const reasons = reasonsFor(state)
-  const missing = leftOutText(state)
   const text = summaryText(state)
   const largest = Math.max(1, ...[...balances.values()].map(Math.abs))
 
@@ -75,7 +74,7 @@ export function SettleUp({ state, onSettle, onShare }: Props) {
             ))}
           </ul>
         )}
-        {missing && <p className="muted">{missing}</p>}
+        {leftOutNotes(state).map((note) => <p key={note} className="muted">{note}</p>)}
       </section>
 
       {reasons.length > 0 && (
