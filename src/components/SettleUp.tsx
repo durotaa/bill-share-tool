@@ -83,7 +83,7 @@ export function SettleUp({ state, onSettle, onShare }: Props) {
           <p className="muted">
             {direct
               ? 'Open a payment to see the purchases behind it.'
-              : 'These are the debts from actual purchases. The payments above clear all of them with the fewest transfers.'}
+              : 'These are the debts from actual purchases. The payments above clear all of them.'}
           </p>
           {reasons.map((d) => {
             const why = explainDebt(d, state)
@@ -121,7 +121,7 @@ export function SettleUp({ state, onSettle, onShare }: Props) {
 
       <section>
         <h2>Balances</h2>
-        {direct && transfers.length > 0 && (
+        {transfers.some((d) => transfers.some((e) => e.fromId === d.toId)) && (
           <p className="muted">What each person is owed, minus what they owe.</p>
         )}
         <ul className="rows">

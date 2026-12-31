@@ -37,7 +37,8 @@ before saving. A purchase can be edited later from History; a payment can't be c
 **Settings > How to settle up** has two choices, used for everyone and on shared links:
 
 - **Pay who you owe:** everyone pays the person who paid for them. New accounts start with this.
-- **Fewest transfers:** debts are combined into as few payments as possible. Accounts from before this setting use it.
+- **Fewest transfers:** open debts are combined into as few payments as possible. Once someone clears their bill, their
+  next purchase stays between the people in it. Accounts from before this setting use it.
 
 Switching keeps every balance. Payments already made still count.
 

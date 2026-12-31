@@ -149,12 +149,13 @@ export function groupCard(state: AppState): Card {
 
 /** A card written to one person. Links stay open for a long time, so they may owe, be owed or be settled. */
 export function personCard(state: AppState, id: string): Card {
-  if (modeOf(state) === 'direct') return directCard(state, id)
+  const mine = transfersFor(state).filter((d) => d.fromId === id || d.toId === id)
+  const both = mine.some((d) => d.fromId === id) && mine.some((d) => d.toId === id)
+  if (modeOf(state) === 'direct' || both || !mine.length) return listCard(state, id)
   const money = (n: Minor) => formatMoney(n, state.currency)
   const name = (other: string) => nameOf(state, other)
   const balances = netBalances(state)
   const owed = -(balances.get(id) ?? 0)
-  if (!owed) return { label: `${name(id)}, you are settled up`, total: money(0), sections: [] }
   const pays = owed > 0
 
   // Positive lines add to the total at the top; negative lines reduce it.
@@ -188,12 +189,10 @@ export function personCard(state: AppState, id: string): Card {
     sections: [
       {
         heading: pays ? 'Please pay' : 'Who pays you',
-        rows: transfersFor(state)
-          .filter((d) => (pays ? d.fromId : d.toId) === id)
-          .map((d) => {
-            const other = pays ? d.toId : d.fromId
-            return { text: name(other), amount: money(d.amount), kind: 'main', people: [other] }
-          }),
+        rows: mine.map((d) => {
+          const other = pays ? d.toId : d.fromId
+          return { text: name(other), amount: money(d.amount), kind: 'main', people: [other] }
+        }),
       },
       {
         heading: 'Why?',
@@ -206,14 +205,16 @@ export function personCard(state: AppState, id: string): Card {
   }
 }
 
-/** Paying directly, someone may need to pay one person and be paid by another, so both are listed. */
-function directCard(state: AppState, id: string): Card {
+/** Someone may need to pay one person and be paid by another, so both are listed. */
+function listCard(state: AppState, id: string): Card {
   const money = (n: Minor) => formatMoney(n, state.currency)
   const all = transfersFor(state)
   const out = all.filter((d) => d.fromId === id)
   const back = all.filter((d) => d.toId === id)
   const main = out.length ? out : back // What the total and the reasons are about.
   const name = nameOf(state, id)
+  const why =
+    modeOf(state) === 'direct' ? main : reasonsFor(state).filter((d) => d.fromId === id || d.toId === id)
   if (!main.length) return { label: `${name}, you are settled up`, total: money(0), sections: [] }
   const list = (debts: Debt[], other: 'fromId' | 'toId') =>
     debts.map((d): CardRow => ({ text: nameOf(state, d[other]), amount: money(d.amount), kind: 'main', people: [d[other]] }))
@@ -223,7 +224,7 @@ function directCard(state: AppState, id: string): Card {
     sections: [
       ...(out.length ? [{ heading: 'Please pay', rows: list(out, 'toId') }] : []),
       ...(back.length ? [{ heading: 'Who pays you', rows: list(back, 'fromId') }] : []),
-      { heading: 'Why?', rows: debtRows(state, main, id) },
+      { heading: 'Why?', rows: debtRows(state, why, id) },
     ],
   }
 }

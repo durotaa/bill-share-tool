@@ -15,7 +15,7 @@ const MODES: { mode: Mode; label: string; note: string }[] = [
   {
     mode: 'fewest',
     label: 'Fewest transfers',
-    note: 'Debts are combined, so there are fewer payments. You may pay someone who never bought you anything.',
+    note: 'Open debts are combined, so you may pay someone who never bought you anything. Once you clear your bill, your next purchase stays between the people in it.',
   },
 ]
 

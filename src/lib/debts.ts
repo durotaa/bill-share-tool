@@ -7,11 +7,10 @@ export const modeOf = (state: Pick<AppState, 'mode'>): Mode => state.mode ?? 'fe
 
 /** The payments people are asked to make, in the mode this account uses. */
 export const transfersFor = (state: AppState): Debt[] =>
-  modeOf(state) === 'direct' ? pairDebts(state) : simplify(netBalances(state))
+  modeOf(state) === 'direct' ? pairDebts(state) : fewestTransfers(state)
 
 /** The debts shown as the reasons for those payments. */
-export const reasonsFor = (state: AppState): Debt[] =>
-  modeOf(state) === 'direct' ? pairDebts(state) : directDebts(state)
+export const reasonsFor = (state: AppState): Debt[] => pairDebts(state)
 
 /** People with debts who aren't asked to pay or be paid, because their debts cancel out. */
 export function leftOut(state: AppState): string[] {
@@ -99,30 +98,96 @@ function matchLargest(group: [string, Minor][]): Debt[] {
   }
 }
 
-/** Who owes whom from actual purchases, offset only within each pair. */
-export function directDebts({ friends, purchases, payments }: Ledger): Debt[] {
-  const ids = friends.map((f) => f.id)
-  const index = new Map(ids.map((id, i) => [id, i]))
-  const owes = ids.map(() => ids.map(() => 0))
-  const add = (from: string, to: string, amount: Minor) => {
-    const a = index.get(from)!
-    const b = index.get(to)!
-    if (a === b) return
-    owes[a][b] += amount
-    owes[b][a] -= amount
-  }
-  for (const p of purchases) {
-    for (const [id, share] of Object.entries(p.shares)) add(id, p.payerId, share)
-  }
-  for (const p of payments) add(p.fromId, p.toId, -p.amount)
+/**
+ * Everything in the order it was logged, which is what ids start with. Dates can't be used, as they
+ * can be set to any day, and a payment must not affect purchases logged after it.
+ */
+const inOrder = (purchases: Purchase[], payments: Payment[]) =>
+  [...purchases, ...payments].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
 
-  // A simplified payment may go to someone the payer never owed directly, which
-  // leaves debts running in a circle. Removing them changes nobody's balance.
-  if (payments.length) cancelCircles(owes)
+/**
+ * The fewest transfers, except that people who have cleared their bill get a fresh start: what they
+ * buy next stays between the people in that purchase, and isn't mixed with bills others still have open.
+ *
+ * Each pool holds balances that may be combined with each other. A purchase involving someone who
+ * has cleared starts a new pool; any other joins the pool its people are already in.
+ */
+export function fewestTransfers({ purchases, payments }: Pick<Ledger, 'purchases' | 'payments'>): Debt[] {
+  let pools: Map<string, Minor>[] = []
+  const cleared = new Set<string>()
+  const change = (pool: Map<string, Minor>, id: string, amount: Minor) => {
+    const next = (pool.get(id) ?? 0) + amount
+    if (next) pool.set(id, next)
+    else pool.delete(id)
+  }
+  const send = (pool: Map<string, Minor>, from: string, to: string, amount: Minor) => {
+    change(pool, from, amount)
+    change(pool, to, -amount)
+  }
 
-  return ids.flatMap((fromId, a) =>
-    ids.flatMap((toId, b) => (owes[a][b] > 0 ? [{ fromId, toId, amount: owes[a][b] }] : [])),
-  )
+  for (const entry of inOrder(purchases, payments)) {
+    if ('shares' in entry) {
+      const changes = [...netBalances({ friends: [], purchases: [entry], payments: [] })].filter(([, amount]) => amount)
+      if (!changes.length) continue // Bought only for themselves.
+      const known = (pool: Map<string, Minor>) => changes.filter(([id]) => pool.has(id)).length
+      let pool = pools.length ? pools.reduce((best, p) => (known(p) > known(best) ? p : best)) : undefined
+      if (!pool || changes.some(([id]) => cleared.has(id))) pools.push((pool = new Map()))
+      for (const [id, amount] of changes) {
+        change(pool, id, amount)
+        cleared.delete(id)
+      }
+    } else {
+      const { fromId: from, toId: to } = entry
+      // What this pair was asked to pay each other in each pool.
+      const asked = pools.flatMap((pool) =>
+        pool.has(from) && pool.has(to)
+          ? simplify(pool).flatMap((d) =>
+              d.fromId === from && d.toId === to
+                ? [{ pool, amount: d.amount }]
+                : d.fromId === to && d.toId === from
+                  ? [{ pool, amount: -d.amount }]
+                  : [],
+            )
+          : [],
+      )
+      // The other way round was already taken off the amount shown, so it is used up first.
+      let left = entry.amount
+      for (const a of asked) {
+        if (a.amount > 0) continue
+        send(a.pool, from, to, a.amount)
+        left -= a.amount
+      }
+      for (const a of asked) {
+        if (a.amount < 0) continue
+        const amount = Math.min(left, a.amount)
+        send(a.pool, from, to, amount)
+        left -= amount
+      }
+      if (left) {
+        // Not a payment this mode asked for, so the bills of these two are combined to count all of it.
+        const joined = new Map<string, Minor>()
+        const theirs = pools.filter((p) => p.has(from) || p.has(to))
+        for (const p of theirs) for (const [id, amount] of p) change(joined, id, amount)
+        send(joined, from, to, left)
+        pools = [...pools.filter((p) => !theirs.includes(p)), joined]
+      }
+      for (const id of [from, to]) if (!pools.some((p) => p.has(id))) cleared.add(id)
+    }
+    pools = pools.filter((p) => p.size)
+  }
+
+  // One line for each pair, with opposite amounts offset.
+  const totals = new Map<string, Debt>()
+  for (const d of pools.flatMap(simplify)) {
+    const back = totals.get(`${d.toId} ${d.fromId}`)
+    const same = totals.get(`${d.fromId} ${d.toId}`)
+    if (back) back.amount -= d.amount
+    else if (same) same.amount += d.amount
+    else totals.set(`${d.fromId} ${d.toId}`, { ...d })
+  }
+  return [...totals.values()]
+    .filter((d) => d.amount)
+    .map((d) => (d.amount > 0 ? d : { fromId: d.toId, toId: d.fromId, amount: -d.amount }))
 }
 
 /**
@@ -144,10 +209,7 @@ export function pairDebts({ friends, purchases, payments }: Ledger): Debt[] {
   }
   const net = (a: number) => owes[a].reduce((sum, x) => sum + x, 0)
 
-  // Ids start with the time of logging. Dates can't be used, as they can be set to any day,
-  // and a payment must not affect purchases logged after it.
-  const entries = [...purchases, ...payments].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-  for (const entry of entries) {
+  for (const entry of inOrder(purchases, payments)) {
     if ('shares' in entry) {
       for (const [id, share] of Object.entries(entry.shares)) add(index.get(id)!, index.get(entry.payerId)!, share)
       continue
@@ -181,42 +243,6 @@ export function pairDebts({ friends, purchases, payments }: Ledger): Debt[] {
   return ids.flatMap((fromId, a) =>
     ids.flatMap((toId, b) => (owes[a][b] > 0 ? [{ fromId, toId, amount: owes[a][b] }] : [])),
   )
-}
-
-function cancelCircles(owes: number[][]) {
-  for (let circle = findCircle(owes); circle; circle = findCircle(owes)) {
-    const edges = circle.map((from, i) => [from, circle![(i + 1) % circle!.length]])
-    const amount = Math.min(...edges.map(([a, b]) => owes[a][b]))
-    for (const [a, b] of edges) {
-      owes[a][b] -= amount
-      owes[b][a] += amount
-    }
-  }
-}
-
-function findCircle(owes: number[][]): number[] | null {
-  const done = new Set<number>()
-  const path: number[] = []
-  const visit = (node: number): number[] | null => {
-    const at = path.indexOf(node)
-    if (at >= 0) return path.slice(at)
-    if (done.has(node)) return null
-    path.push(node)
-    for (let next = 0; next < owes.length; next++) {
-      if (owes[node][next] > 0) {
-        const found = visit(next)
-        if (found) return found
-      }
-    }
-    path.pop()
-    done.add(node)
-    return null
-  }
-  for (let i = 0; i < owes.length; i++) {
-    const found = visit(i)
-    if (found) return found
-  }
-  return null
 }
 
 export interface Explanation {

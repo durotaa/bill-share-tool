@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { directDebts, explainDebt, leftOut, netBalances, pairDebts, simplify, transfersFor } from './debts'
+import { explainDebt, fewestTransfers, leftOut, netBalances, pairDebts, settledByPayment, simplify, transfersFor } from './debts'
 import { splitEqually } from './money'
 import type { AppState, Mode, Payment, Purchase } from './types'
 
@@ -29,7 +29,7 @@ const example = {
 }
 
 test('worked example: direct and simplified', () => {
-  expect(directDebts(example)).toEqual([
+  expect(pairDebts(example)).toEqual([
     { fromId: 'ben', toId: 'ada', amount: 3000 },
     { fromId: 'chi', toId: 'ada', amount: 2000 },
     { fromId: 'chi', toId: 'ben', amount: 3000 },
@@ -40,7 +40,7 @@ test('worked example: direct and simplified', () => {
 test('paying the simplified debt empties both views', () => {
   const paid = { ...example, payments: [pay('chi', 'ada', 5000)] }
   expect(simplify(netBalances(paid))).toEqual([])
-  expect(directDebts(paid)).toEqual([])
+  expect(pairDebts(paid)).toEqual([])
 })
 
 test('part payment leaves the rest', () => {
@@ -50,7 +50,7 @@ test('part payment leaves the rest', () => {
 
 test('payer who does not benefit, with custom shares', () => {
   const s = { friends: people('a', 'b', 'c'), purchases: [buy('a', 1000, { b: 700, c: 300 })], payments: [] }
-  expect(directDebts(s)).toEqual([
+  expect(pairDebts(s)).toEqual([
     { fromId: 'b', toId: 'a', amount: 700 },
     { fromId: 'c', toId: 'a', amount: 300 },
   ])
@@ -69,7 +69,7 @@ test('a pure circle needs no transfers', () => {
     payments: [],
   }
   expect(simplify(netBalances(s))).toEqual([])
-  expect(directDebts(s)).toHaveLength(3)
+  expect(pairDebts(s)).toHaveLength(3)
 })
 
 test('finds separate groups that largest-first matching would miss', () => {
@@ -102,7 +102,7 @@ test('random ledgers: balances sum to zero and both views clear them', () => {
     const open = [...net.values()].filter(Boolean).length
     const simple = simplify(net)
     expect(simple.length).toBeLessThanOrEqual(Math.max(0, open - 1))
-    for (const debts of [simple, directDebts(s)]) {
+    for (const debts of [simple, pairDebts(s), fewestTransfers(s)]) {
       const left = new Map(net)
       for (const d of debts) {
         expect(d.amount).toBeGreaterThan(0)
@@ -111,7 +111,7 @@ test('random ledgers: balances sum to zero and both views clear them', () => {
       }
       expect([...left.values()].every((v) => v === 0)).toBe(true)
     }
-    for (const d of directDebts(s)) {
+    for (const d of pairDebts(s)) {
       const e = explainDebt(d, s)
       const total = [...e.purchases, ...e.payments].reduce((sum, i) => sum + i.amount, e.offset)
       expect(total).toBe(d.amount)
@@ -182,4 +182,69 @@ test('random switching: every mode clears the same balances, and settling in eit
     }
     expect(simplify(netBalances(s))).toEqual([])
   }
+})
+
+test('until someone clears their bill, everything is combined', () => {
+  for (let seed = 0; seed < 200; seed++) {
+    const s = { ...randomLedger(seed, 2 + (seed % 7)), payments: [] }
+    expect(fewestTransfers(s)).toEqual(simplify(netBalances(s)))
+  }
+})
+
+test('after clearing, a new purchase stays between the people in it', () => {
+  const start = {
+    friends: people('ada', 'chi', 'ola'),
+    purchases: [buy('ada', 4000, { chi: 1500, ola: 2500 })],
+    payments: [pay('ola', 'ada', 2500)],
+  }
+  const more = (...added: Purchase[]) => ({ ...start, purchases: [...start.purchases, ...added] })
+  expect(brief(fewestTransfers(start))).toEqual(['chi>ada 1500'])
+  // Combined with the open bill, ola would be asked to pay ada.
+  const s = more(buy('chi', 1000, { ola: 1000 }))
+  expect(brief(simplify(netBalances(s)))).toEqual(['ola>ada 1000', 'chi>ada 500'])
+  expect(brief(fewestTransfers(s))).toEqual(['chi>ada 1500', 'ola>chi 1000'])
+  // Another purchase between the same two joins the first.
+  expect(brief(fewestTransfers(more(...s.purchases.slice(1), buy('ola', 400, { chi: 400 }))))).toEqual(['chi>ada 1500', 'ola>chi 600'])
+  // Paying it leaves the other bill alone.
+  expect(brief(fewestTransfers({ ...s, payments: [...s.payments, pay('ola', 'chi', 1000)] }))).toEqual(['chi>ada 1500'])
+})
+
+test('without clearing first, a new purchase can still be combined', () => {
+  const s = {
+    friends: people('ada', 'chi', 'ola'),
+    purchases: [buy('ada', 4000, { chi: 1500, ola: 2500 })],
+    payments: [pay('ola', 'ada', 2000)],
+  }
+  const next = { ...s, purchases: [...s.purchases, buy('chi', 1000, { ola: 1000 })] }
+  expect(brief(fewestTransfers(next))).toEqual(['ola>ada 1500', 'chi>ada 500'])
+})
+
+test('random use: after clearing, a new purchase never changes what outsiders pay', () => {
+  let checked = 0
+  for (let seed = 0; seed < 400; seed++) {
+    let s: AppState = { version: 1, currency: 'NGN', ...randomLedger(seed, 3 + (seed % 5)), payments: [] }
+    const later = randomLedger(seed + 1000, s.friends.length).purchases
+    for (let turn = 0; turn < 12; turn++) {
+      const before = fewestTransfers(s)
+      if (turn % 2 === 0 && before.length) {
+        const d = before[(seed + turn) % before.length]
+        s = { ...s, payments: [...s.payments, pay(d.fromId, d.toId, d.amount)] }
+        // The rest may be paired differently, but nobody gains a payment they had already cleared.
+        const after = fewestTransfers(s)
+        for (const id of [d.fromId, d.toId])
+          if (before.every((x) => x === d || (x.fromId !== id && x.toId !== id)))
+            expect(after.some((x) => x.fromId === id || x.toId === id)).toBe(false)
+        continue
+      }
+      const p = { ...later[turn % later.length], id: `${n++}` }
+      const inIt = new Set([p.payerId, ...Object.keys(p.shares)])
+      const fresh = [...inIt].some((id) => !before.some((d) => d.fromId === id || d.toId === id) && settledByPayment(s, id))
+      s = { ...s, purchases: [...s.purchases, p] }
+      if (!fresh || !Object.keys(p.shares).some((id) => id !== p.payerId)) continue
+      checked++
+      const outside = (debts: typeof before) => brief(debts.filter((d) => !inIt.has(d.fromId) || !inIt.has(d.toId))).sort()
+      expect(outside(fewestTransfers(s))).toEqual(outside(before))
+    }
+  }
+  expect(checked).toBeGreaterThan(100)
 })

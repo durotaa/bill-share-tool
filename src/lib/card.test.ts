@@ -128,8 +128,22 @@ test('someone who has paid is told apart from someone whose debts cancel out', (
   expect(leftOutNotes(state(more))).toEqual([])
   const paid = [pay('4', '2026-01-04', 'Ben', 'Ada', 100000)]
   expect(leftOutNotes(state(more, paid))).toEqual(['Already settled by payment: Ben.'])
-  // New purchases that cancel out afterwards are the reason again. Buying only for themselves changes nothing.
+  // Buying only for themselves changes nothing.
   expect(leftOutNotes(state([...more, buy('5', '2026-01-05', 'Ben', 5000, ['Ben'])], paid))).toEqual(['Already settled by payment: Ben.'])
-  const later = [buy('5', '2026-01-05', 'Ada', 5000, ['Ben']), buy('6', '2026-01-06', 'Ben', 5000, ['Chi'])]
-  expect(leftOutNotes(state([...more, ...later], paid))).toEqual([cancels])
+})
+
+test('fewest transfers: a card for someone with an old bill and a new one', () => {
+  const s = state(
+    [buy('1', '2026-01-01', 'Ada', 300000, ['Ben', 'Chi']), buy('3', '2026-01-03', 'Ben', 100000, ['Chi'])],
+    [pay('2', '2026-01-02', 'Chi', 'Ada', 150000)],
+  )
+  expect(brief(groupCard(s).sections[0].rows)).toEqual(['Ben pays Ada ₦1,500', 'Chi pays Ben ₦1,000'])
+  const card = personCard(s, 'Ben')
+  expect(card).toMatchObject({ label: 'Ben, you owe', total: '₦1,500' })
+  expect(card.sections.map((x) => [x.heading, ...brief(x.rows)])).toEqual([
+    ['Please pay', 'Ada ₦1,500'],
+    ['Who pays you', 'Chi ₦1,000'],
+    ['Why?', 'You owe Ada ₦1,500', '1, paid by Ada ₦1,500', 'Chi owes you ₦1,000', '3, paid by you ₦1,000'],
+  ])
+  expect(personCard(s, 'Chi')).toMatchObject({ label: 'Chi, you owe', total: '₦1,000' })
 })
