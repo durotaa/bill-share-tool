@@ -32,6 +32,12 @@ The first person to sign in moves the purchases logged in their browser online. 
 time, the changes are combined. Purchases and payments are confirmed
 before saving. A purchase can be edited later from History; a payment can't be changed once saved.
 
+## Your name
+
+**Settings > Your name** records who owns the account. New purchases start with them as the person who paid, and they
+are not shown on the friends list. A friend already listed under that name becomes the owner and keeps their history.
+Until it is filled in, the form asks who paid each time.
+
 ## Settling up
 
 **Settings > How to settle up** has two choices, used for everyone and on shared links:

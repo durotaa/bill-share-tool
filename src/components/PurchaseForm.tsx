@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import type { Commit } from '../App'
+import { defaultPayer } from '../lib/friends'
 import { CURRENCIES, formatMoney, parseAmount, splitEqually, toInput } from '../lib/money'
 import { newId, today } from '../lib/storage'
 import type { AppState, Purchase } from '../lib/types'
@@ -19,13 +20,14 @@ interface Props {
 
 export function PurchaseForm({ state, commit, purchase, onSave, onClose }: Props) {
   // Archived people appear only when they are already part of this purchase.
-  const people = state.friends.filter(
-    (f) => !f.archived || f.id === purchase?.payerId || (purchase && Object.hasOwn(purchase.shares, f.id)),
-  )
+  const isYou = (id: string) => id === state.owner?.id
+  const people = state.friends
+    .filter((f) => !f.archived || f.id === purchase?.payerId || (purchase && Object.hasOwn(purchase.shares, f.id)))
+    .sort((a, b) => Number(isYou(b.id)) - Number(isYou(a.id)))
   const [description, setDescription] = useState(purchase?.description ?? '')
   const [amountText, setAmountText] = useState(purchase ? toInput(purchase.amount) : '')
   const [date, setDate] = useState(purchase?.date ?? today())
-  const [payerId, setPayerId] = useState(purchase?.payerId ?? people[0]?.id ?? '')
+  const [payerId, setPayerId] = useState(purchase?.payerId ?? defaultPayer(state))
   const [selected, setSelected] = useState(() => new Set(Object.keys(purchase?.shares ?? {})))
   const [split, setSplit] = useState<Purchase['split']>(purchase?.split ?? 'custom')
   const [custom, setCustom] = useState<Record<string, string>>(() =>
@@ -103,8 +105,11 @@ export function PurchaseForm({ state, commit, purchase, onSave, onClose }: Props
           Who paid?
           <select value={payerId} onChange={(e) => setPayerId(e.target.value)}>
             {!payerId && <option value="">Choose someone</option>}
-            {people.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+            {people.map((f) => (
+              <option key={f.id} value={f.id}>{f.name}{isYou(f.id) && ' (you)'}</option>
+            ))}
           </select>
+          {!state.owner && <span className="muted">Add your name in Settings to be chosen automatically.</span>}
         </label>
 
         <fieldset>
@@ -122,7 +127,7 @@ export function PurchaseForm({ state, commit, purchase, onSave, onClose }: Props
                 <label className="check">
                   <input type="checkbox" checked={selected.has(f.id)} onChange={() => toggle(f.id)} />
                   <Avatar state={state} id={f.id} />
-                  <span>{f.name}</span>
+                  <span>{f.name}{isYou(f.id) && ' (you)'}</span>
                 </label>
                 {selected.has(f.id) &&
                   (split === 'custom' ? (

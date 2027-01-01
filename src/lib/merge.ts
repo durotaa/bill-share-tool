@@ -27,8 +27,11 @@ export function merge(base: AppState, mine: AppState, theirs: AppState): AppStat
   const payments = mergeRows(base.payments, mine.payments, theirs.payments)
   const friends = mergeRows(base.friends, mine.friends, theirs.friends)
 
+  const owner = same(mine.owner, base.owner) ? theirs.owner : mine.owner
+
   // One person may have removed a friend just as another logged something for them.
   const needed = new Set([
+    ...(owner ? [owner.id] : []),
     ...purchases.flatMap((p) => [p.payerId, ...Object.keys(p.shares)]),
     ...payments.flatMap((p) => [p.fromId, p.toId]),
   ])
@@ -43,6 +46,7 @@ export function merge(base: AppState, mine: AppState, theirs: AppState): AppStat
     currency: mine.currency !== base.currency ? mine.currency : theirs.currency,
     ...(exactShares === undefined ? {} : { exactShares }),
     ...(mode === undefined ? {} : { mode }),
+    ...(owner ? { owner } : {}),
     friends,
     purchases,
     payments,

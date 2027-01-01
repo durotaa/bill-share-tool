@@ -44,6 +44,8 @@ export function parseState(json: string): AppState {
     Object.hasOwn(CURRENCIES, s.currency) &&
     (s.exactShares === undefined || typeof s.exactShares === 'boolean') &&
     mode(s.mode) &&
+    (s.owner === undefined ||
+      (ids.has(s.owner?.id) && text(s.owner.firstName) && text(s.owner.lastName))) &&
     [s.friends, s.purchases, s.payments].every(unique) &&
     s.friends.every((f) => text(f.name) && typeof f.archived === 'boolean') &&
     s.purchases.every((p) => {

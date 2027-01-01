@@ -46,3 +46,14 @@ test('the settling mode survives combining, whoever changed it', () => {
   expect(merge(old, having(old, buy('x')), on).mode).toBe('direct')
   expect(merge(old, old, old)).toEqual(old)
 })
+
+test('the owner survives combining, and stays on the friends list', () => {
+  const owner = { id: c, firstName: 'Tunde', lastName: 'Bello' }
+  const mine: AppState = { ...base, owner }
+  const theirs = { ...having(base, buy('x')), friends: base.friends.filter((f) => f.id !== c) }
+  for (const result of [merge(base, mine, theirs), merge(base, theirs, mine)]) {
+    expect(result.owner).toEqual(owner)
+    expect(result.purchases).toHaveLength(1)
+    expect(() => parseState(JSON.stringify(result))).not.toThrow()
+  }
+})

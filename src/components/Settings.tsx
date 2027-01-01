@@ -8,6 +8,7 @@ import { Account } from './Account'
 import { useConfirm } from './Confirm'
 import { Preferences } from './Preferences'
 import { SharedLinks } from './SharedLinks'
+import { YourName } from './YourName'
 
 interface Props {
   state: AppState
@@ -64,16 +65,27 @@ export function Settings({ state, commit, signedIn, canSignIn, store }: Props) {
       action: 'Clear everything',
       danger: true,
     })
-    if (yes)
-      commit(
-        { ...initialState(), currency: state.currency, exactShares: state.exactShares, mode: modeOf(state) },
-        'Everything cleared',
-      )
+    if (!yes) return
+    commit((s) => {
+      const fresh = initialState()
+      const you = s.friends.filter((f) => f.id === s.owner?.id)
+      // Someone with the same name as a starting friend replaces them.
+      const others = fresh.friends.filter((f) => !you.some((y) => y.name.toLowerCase() === f.name.toLowerCase()))
+      return {
+        ...fresh,
+        currency: s.currency,
+        exactShares: s.exactShares,
+        mode: modeOf(s),
+        owner: s.owner,
+        friends: [...you, ...others],
+      }
+    }, 'Everything cleared')
   }
 
   return (
     <>
       {(canSignIn || signedIn) && <Account signedIn={signedIn} store={store} />}
+      <YourName state={state} commit={commit} signedIn={signedIn} />
       <Preferences state={state} commit={commit} signedIn={signedIn} />
       {signedIn && <SharedLinks state={state} />}
       <section>

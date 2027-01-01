@@ -33,6 +33,13 @@ export interface Payment {
   mode?: Mode
 }
 
+/** The person whose account this is. Their id is also in `friends`, which holds everyone in the sums. */
+export interface Owner {
+  id: string
+  firstName: string
+  lastName: string
+}
+
 export interface AppState {
   version: 1
   currency: string
@@ -40,6 +47,8 @@ export interface AppState {
   exactShares?: boolean
   /** How debts are settled. Missing in older data, which means fewest. */
   mode?: Mode
+  /** Missing until they enter their name in Settings. */
+  owner?: Owner
   friends: Friend[]
   purchases: Purchase[]
   payments: Payment[]

@@ -9,8 +9,9 @@ import { useConfirm } from './Confirm'
 export function Friends({ state, commit }: { state: AppState; commit: Commit }) {
   const confirm = useConfirm()
   const [editing, setEditing] = useState<{ id: string; name: string; error?: string } | null>(null)
-  const active = state.friends.filter((f) => !f.archived)
-  const archived = state.friends.filter((f) => f.archived)
+  const friends = state.friends.filter((f) => f.id !== state.owner?.id)
+  const active = friends.filter((f) => !f.archived)
+  const archived = friends.filter((f) => f.archived)
 
   const update = (id: string, change: Partial<Friend>) =>
     commit({ ...state, friends: state.friends.map((f) => (f.id === id ? { ...f, ...change } : f)) })
