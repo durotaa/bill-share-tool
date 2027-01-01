@@ -57,3 +57,11 @@ test('the owner survives combining, and stays on the friends list', () => {
     expect(() => parseState(JSON.stringify(result))).not.toThrow()
   }
 })
+
+test('the same name added on two phones offline ends up unique', () => {
+  const add = (id: string): AppState => ({ ...base, friends: [...base.friends, { id, name: 'Ngozi', archived: false }] })
+  expect(merge(base, add('m'), add('t')).friends.slice(3)).toEqual([
+    { id: 't', name: 'Ngozi', archived: false },
+    { id: 'm', name: 'Ngozi 2', archived: false },
+  ])
+})

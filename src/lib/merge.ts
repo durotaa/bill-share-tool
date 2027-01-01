@@ -1,3 +1,4 @@
+import { uniqueNames } from './friends'
 import type { AppState } from './types'
 
 /** JSON with sorted keys, because the database does not keep key order. */
@@ -41,7 +42,7 @@ export function merge(base: AppState, mine: AppState, theirs: AppState): AppStat
   const exactShares = Boolean(mine.exactShares) !== Boolean(base.exactShares) ? mine.exactShares : theirs.exactShares
   const mode = mine.mode !== base.mode ? mine.mode : theirs.mode
 
-  return {
+  return uniqueNames({
     version: 1,
     currency: mine.currency !== base.currency ? mine.currency : theirs.currency,
     ...(exactShares === undefined ? {} : { exactShares }),
@@ -50,5 +51,5 @@ export function merge(base: AppState, mine: AppState, theirs: AppState): AppStat
     friends,
     purchases,
     payments,
-  }
+  })
 }

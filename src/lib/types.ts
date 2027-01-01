@@ -3,6 +3,7 @@ export type Minor = number
 
 export interface Friend {
   id: string
+  /** What is shown everywhere. No two people have the same one. */
   name: string
   /** Archived friends keep their history but are not offered for new purchases. */
   archived: boolean
@@ -33,10 +34,11 @@ export interface Payment {
   mode?: Mode
 }
 
-/** The person whose account this is. Their id is also in `friends`, which holds everyone in the sums. */
+/** The person whose account this is. Their id is also in `friends`, which holds their display name. */
 export interface Owner {
   id: string
   firstName: string
+  /** May be empty. */
   lastName: string
 }
 

@@ -1,6 +1,7 @@
 import { useState, type ChangeEvent } from 'react'
 import type { Commit } from '../App'
 import { modeOf } from '../lib/debts'
+import { uniqueNames } from '../lib/friends'
 import { initialState, parseState, today } from '../lib/storage'
 import type { LedgerStore } from '../lib/store'
 import type { AppState } from '../lib/types'
@@ -43,7 +44,7 @@ export function Settings({ state, commit, signedIn, canSignIn, store }: Props) {
     const file = input.files?.[0]
     if (!file) return
     try {
-      const next = parseState(await file.text())
+      const next = uniqueNames(parseState(await file.text()))
       setError('')
       const yes = await confirm({
         title: `Replace everything${forAll}?`,

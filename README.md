@@ -35,8 +35,11 @@ before saving. A purchase can be edited later from History; a payment can't be c
 ## Your name
 
 **Settings > Your name** records who owns the account. New purchases start with them as the person who paid, and they
-are not shown on the friends list. A friend already listed under that name becomes the owner and keeps their history.
+are not shown on the friends list. Their display name is what
+appears everywhere. A friend already listed under it becomes the owner and keeps their history.
 Until it is filled in, the form asks who paid each time.
+
+Everyone's display name is unique. If two phones add the same one while offline, the second gets a number.
 
 ## Settling up
 
